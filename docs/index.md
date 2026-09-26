@@ -2,7 +2,7 @@
 
 <div class="ddmo-hero">
   <span class="eyebrow">Data-Driven Models for Optimization</span>
-  <div class="hero-title">Cheap surrogates for <span class="grad">expensive functions</span></div>
+  <div class="hero-title">Inexpensive surrogates for <span class="grad">expensive functions</span></div>
   <p class="lead">
     <code>ddmo</code> fits least-squares, radial basis function, kriging and ensemble surrogates to
     sampled data, with analytic gradients, uncertainty estimates and a dashboard for comparing models.
