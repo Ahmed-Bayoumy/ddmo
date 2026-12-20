@@ -66,6 +66,43 @@ def test_backend_training_controls_preserve_standard_defaults():
     assert service.build_model("kriging", {"kriging_n_restarts": 0}).n_restarts == 0
 
 
+def test_dashboard_theme_is_persistent_and_independent_of_training():
+    pytest.importorskip("dash")
+    pytest.importorskip("plotly")
+    from ddmo_frontend import app as frontend
+
+    app = frontend.create_app()
+    client = app.server.test_client()
+    layout = client.get("/_dash-layout").get_json()
+    components = [layout]
+    while components:
+        component = components.pop()
+        if isinstance(component, dict):
+            props = component.get("props", {})
+            if props.get("id") == "theme":
+                assert props["value"] == "light"
+                assert props["persistence"] is True
+                assert props["persistence_type"] == "local"
+                assert {option["value"] for option in props["options"]} == {"light", "dark"}
+                break
+            components.extend(component.values())
+        elif isinstance(component, list):
+            components.extend(component)
+    else:
+        pytest.fail("Theme control is missing from the dashboard layout")
+
+    dependencies = client.get("/_dash-dependencies").get_json()
+    theme_callback = next(dep for dep in dependencies if dep["output"] == "theme-applied.data")
+    assert theme_callback["clientside_function"] is not None
+    assert theme_callback["inputs"] == [{"id": "theme", "property": "value"}]
+    training = next(dep for dep in dependencies if "model-summary.children" in dep["output"])
+    assert all(item["id"] != "theme" for item in training["inputs"] + training["state"])
+    for logo in ("logo-light.png", "logo-dark.png"):
+        response = client.get(f"/assets/{logo}")
+        assert response.status_code == 200
+        assert response.mimetype == "image/png"
+
+
 @pytest.mark.parametrize("mode, folds, restarts", [("fast", 3, 0), ("standard", 5, 5)])
 def test_dashboard_training_mode(mode, folds, restarts):
     pytest.importorskip("dash")

@@ -91,16 +91,16 @@ MODELS = ("LS", "RBF", "Kriging", "Ensemble")
 _MODEL_COST = {"LS": 0.01, "RBF": 0.1, "Kriging": 1.0, "Ensemble": 2.5}
 
 
-def build_model(name: str, seed: int):
+def build_model(name: str, seed: int, kriging_restarts: int = 2):
     """Benchmark configuration of each surrogate (edit here to benchmark other settings)."""
     if name == "LS":
         return LS(degree=2, ridge=1e-6)
     if name == "RBF":
         return RBF(kernel="cubic")
     if name == "Kriging":
-        return Kriging(n_restarts=2, random_state=seed)
+        return Kriging(n_restarts=kriging_restarts, random_state=seed)
     if name == "Ensemble":
-        experts = [build_model("LS", seed), build_model("RBF", seed), build_model("Kriging", seed)]
+        experts = [build_model(model, seed, kriging_restarts) for model in ("LS", "RBF", "Kriging")]
         return WeightedEnsemble(experts=experts, weights="cv", n_folds=3, random_state=seed)
     raise ValueError(f"Unknown model {name!r}")
 
@@ -155,11 +155,14 @@ def load_dataset(name: str, data_dir: Path) -> Dataset:
 
 _WORKER_DATA: dict[str, Dataset] = {}
 _WORKER_OPTIONS: dict[str, str] = {"score_space": "model"}
+_WORKER_KRIGING_RESTARTS = 2
 
 
-def _init_worker(data_dir: str, names: list[str], score_space: str) -> None:
+def _init_worker(data_dir: str, names: list[str], score_space: str, kriging_restarts: int) -> None:
+    global _WORKER_KRIGING_RESTARTS
     warnings.simplefilter("ignore")
     _WORKER_OPTIONS["score_space"] = score_space
+    _WORKER_KRIGING_RESTARTS = kriging_restarts
     for name in names:
         _WORKER_DATA[name] = load_dataset(name, Path(data_dir))
 
@@ -201,7 +204,7 @@ def run_task(task: tuple[str, str, int, int, int]) -> dict:
 
     start = time.perf_counter()
     try:
-        model = build_model(model_name, seed).fit(ds.X_train[idx], (t - mu) / sd)
+        model = build_model(model_name, seed, _WORKER_KRIGING_RESTARTS).fit(ds.X_train[idx], (t - mu) / sd)
         pred = model.predict(ds.X_test) * sd + mu
         if not np.all(np.isfinite(pred)):
             raise FloatingPointError("non-finite predictions")
@@ -235,7 +238,9 @@ def run_benchmark(datasets: dict[str, Dataset], args, data_dir: Path) -> pd.Data
     print(f"Running {len(tasks)} fits on {args.workers} worker processes ...", flush=True)
     rows, start = [], time.perf_counter()
     with ProcessPoolExecutor(
-        max_workers=args.workers, initializer=_init_worker, initargs=(str(data_dir), list(datasets), args.score_space)
+        max_workers=args.workers,
+        initializer=_init_worker,
+        initargs=(str(data_dir), list(datasets), args.score_space, args.kriging_restarts),
     ) as pool:
         futures = [pool.submit(run_task, t) for t in tasks]
         report_every = max(1, len(futures) // 20)
@@ -553,6 +558,7 @@ def write_report(raw, criteria, args, thresholds, elapsed: float, out: Path) -> 
         "",
         f"- datasets: {raw['dataset'].nunique()}, models: {', '.join(args.models)}",
         f"- seeds: {list(args.seeds)}, training sizes: {sorted(raw['n_train'].unique().tolist())}",
+        f"- Kriging random restarts: {args.kriging_restarts}; ensemble CV folds: 3",
         (
             f"- fits: {len(raw)} ({int((raw['error'] != '').sum())} failed), wall time {elapsed:.0f} s on "
             f"{args.workers} workers"
@@ -610,6 +616,8 @@ def parse_args(argv=None):
     parser.add_argument("--train-sizes", type=int, nargs="+", default=[50, 100, 200],
                         help="training-set sizes (adding 400 makes Kriging/Ensemble runs take hours)")
     parser.add_argument("--workers", type=int, default=os.cpu_count() or 1)
+    parser.add_argument("--kriging-restarts", type=int, default=2,
+                        help="number of random Kriging optimization restarts (default: 2)")
     parser.add_argument("--r2-min", type=float, default=0.90)
     parser.add_argument("--nrmse-max", type=float, default=0.10)
     parser.add_argument("--nmax-max", type=float, default=0.30)
@@ -619,6 +627,8 @@ def parse_args(argv=None):
     parser.add_argument("--no-plots", action="store_true")
     parser.add_argument("--strict", action="store_true", help="exit with status 1 if any criterion fails")
     args = parser.parse_args(argv)
+    if args.kriging_restarts < 0:
+        parser.error("--kriging-restarts must be non-negative")
     if args.quick:
         args.seeds, args.train_sizes = 3, [50, 100]
     args.seeds = list(range(args.seeds))

@@ -95,7 +95,7 @@ def plot_accuracy_vs_cost(raw, per_size, models, out, plt) -> None:
     ax.annotate(f"points along each line: n = {', '.join(map(str, ns))} training samples",
                 xy=(0.01, 0.03), xycoords="axes fraction", fontsize=8, color=bm.INK_2)
     ax.set_xscale("log")
-    ax.set_xlabel("median fit time per output (s, single core, log scale)")
+    ax.set_xlabel("median fit and scoring time per output (s, log scale)")
     ax.set_ylabel("outputs passing all criteria (of 51)")
     ax.set_ylim(0, 51)
     ax.set_title("Accuracy vs. training cost — each point is one training-set size", loc="left")
@@ -223,7 +223,7 @@ def main(argv=None) -> None:
     args = parser.parse_args(argv)
     thresholds = {"r2": args.r2_min, "nrmse": args.nrmse_max, "nmax": args.nmax_max}
 
-    raw = pd.read_csv(args.results / "raw_results.csv", keep_default_na=False, na_values=[""])
+    raw = pd.read_csv(args.results / "raw_results.csv", keep_default_na=False, na_values=[""], dtype={"error": "string"})
     raw["error"] = raw["error"].fillna("")
     models = [m for m in bm.MODELS if m in set(raw["model"])]
     criteria = bm.evaluate_criteria(raw, thresholds)

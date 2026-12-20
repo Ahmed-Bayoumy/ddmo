@@ -5,6 +5,7 @@ import re
 import uuid
 from collections import OrderedDict
 from datetime import datetime, timezone
+from typing import Callable
 
 import numpy as np
 import pandas as pd
@@ -21,7 +22,7 @@ from ddmo_backend.service import (
     split_train_test,
 )
 
-_FONT = "Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif"
+_FONT = "system-ui, -apple-system, Segoe UI, Roboto, sans-serif"
 _TRAIN_COLOR = "#6366f1"
 _TEST_COLOR = "#f97316"
 _IDEAL_COLOR = "#94a3b8"
@@ -150,13 +151,14 @@ def _empty_state() -> html.Div:
 def _table_style() -> dict:
     return {
         "style_as_list_view": True,
-        "style_table": {"overflowX": "auto", "borderRadius": "10px", "border": "1px solid #e4e8f0"},
+        "style_table": {"overflowX": "auto", "borderRadius": "10px", "border": "1px solid var(--border)"},
         "style_cell": {
             "fontFamily": _FONT,
             "fontSize": "13px",
             "padding": "10px 14px",
-            "borderBottom": "1px solid #eef1f6",
-            "color": "#0f172a",
+            "borderBottom": "1px solid var(--border)",
+            "backgroundColor": "var(--surface)",
+            "color": "var(--text)",
             "textAlign": "right",
             "whiteSpace": "nowrap",
         },
@@ -164,18 +166,18 @@ def _table_style() -> dict:
             {"if": {"column_id": c}, "textAlign": "left", "fontWeight": 600} for c in ("Rank", "Model", "Metric")
         ],
         "style_header": {
-            "backgroundColor": "#f8fafc",
-            "color": "#64748b",
+            "backgroundColor": "var(--surface-muted)",
+            "color": "var(--text-muted)",
             "fontWeight": 700,
             "fontSize": "11.5px",
             "textTransform": "uppercase",
             "letterSpacing": "0.04em",
-            "borderBottom": "1px solid #e4e8f0",
+            "borderBottom": "1px solid var(--border)",
         },
         "style_data_conditional": [
-            {"if": {"row_index": "odd"}, "backgroundColor": "#fbfcfe"},
-            {"if": {"filter_query": "{Rank} = 1"}, "backgroundColor": "#eef2ff", "color": "#3730a3", "fontWeight": 600},
-            {"if": {"state": "active"}, "backgroundColor": "#e0e7ff", "border": "1px solid #c7d2fe"},
+            {"if": {"row_index": "odd"}, "backgroundColor": "var(--table-stripe)"},
+            {"if": {"filter_query": "{Rank} = 1"}, "backgroundColor": "var(--accent-soft)", "color": "var(--accent-strong)", "fontWeight": 600},
+            {"if": {"state": "active"}, "backgroundColor": "var(--accent-hover)", "border": "1px solid var(--accent)"},
         ],
     }
 
@@ -483,23 +485,43 @@ def _sidebar() -> html.Aside:
     )
 
 
-def _header() -> html.Header:
+def _header(asset_url: Callable[[str], str]) -> html.Header:
     return html.Header(
         [
-            html.Div("D", className="brand-mark"),
+            html.Div(
+                [
+                    html.Img(src=asset_url("logo-light.png"), alt="DDMO", className="brand-logo logo-light"),
+                    html.Img(src=asset_url("logo-dark.png"), alt="DDMO", className="brand-logo logo-dark"),
+                ],
+                className="brand",
+            ),
             html.Div(
                 [
                     html.H1("DDMO Surrogate Studio", className="brand-title"),
                     html.P("Train, compare and diagnose data-driven surrogate models", className="brand-subtitle"),
                 ]
             ),
-            html.Span("LS · RBF · Kriging · Ensemble", className="header-badge"),
+            html.Fieldset(
+                [
+                    html.Legend("Theme", className="theme-label"),
+                    dcc.RadioItems(
+                        id="theme",
+                        options=[{"label": "Light", "value": "light"}, {"label": "Dark", "value": "dark"}],
+                        value="light",
+                        persistence=True,
+                        persistence_type="local",
+                        className="segmented theme-control",
+                        labelClassName="segment",
+                    ),
+                ],
+                className="theme-picker",
+            ),
         ],
         className="app-header",
     )
 
 
-def _layout() -> html.Div:
+def _layout(asset_url: Callable[[str], str]) -> html.Div:
     results = html.Div(
         [
             html.Div(_empty_state(), id="model-summary"),
@@ -533,7 +555,8 @@ def _layout() -> html.Div:
 
     return html.Div(
         [
-            _header(),
+            _header(asset_url),
+            dcc.Store(id="theme-applied"),
             html.Div(
                 [
                     _sidebar(),
@@ -597,14 +620,21 @@ def _summary(out, ranking_mode, feature_columns, target_column, labels) -> html.
 
 
 def create_app() -> Dash:
-    app = Dash(
-        __name__,
-        external_stylesheets=[
-            "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"
-        ],
-    )
+    app = Dash(__name__)
     app.title = "DDMO Surrogate Studio"
-    app.layout = _layout()
+    app.layout = _layout(app.get_asset_url)
+
+    app.clientside_callback(
+        """
+        function(theme) {
+            const selected = theme === "dark" ? "dark" : "light";
+            document.documentElement.setAttribute("data-theme", selected);
+            return selected;
+        }
+        """,
+        Output("theme-applied", "data"),
+        Input("theme", "value"),
+    )
 
     @callback(
         Output("ranking-note", "children"),

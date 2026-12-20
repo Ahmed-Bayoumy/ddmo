@@ -280,6 +280,9 @@ Kriging restarts. Select **Standard** for five folds and five random restarts. T
 times, fitted models, ensemble weights and validation scores can differ between modes.
 The Python API keeps its existing defaults.
 
+Use the **Theme** control in the header to switch between light and dark modes. The
+choice is saved in your browser and does not restart training or clear results.
+
 ## Saving and loading models
 
 Fitted models can be saved and reused later without retraining. Files are written with
@@ -312,8 +315,8 @@ run in parallel, one process per core.
 pip install -e ".[bench]"
 python BM/benchmark.py            # 5 seeds x sizes 50/100/200, all cores
 python BM/benchmark.py --quick    # smoke test, about a minute
-python BM/benchmark.py --train-sizes 50 100 200 400   # adds n=400: about 2 h on 24 cores
-python BM/benchmark.py --help     # datasets, models, seeds, sizes, thresholds, --strict
+python BM/benchmark.py --train-sizes 50 100 200 400 --kriging-restarts 0 --out BM/results/fast
+python BM/benchmark.py --help     # datasets, models, seeds, sizes, restarts, thresholds
 ```
 
 Each output passes when the median over seeds at the largest size meets

@@ -1,6 +1,6 @@
 # Benchmark Results And Discussion
 
-This page reports the benchmark described in {doc}`benchmark_setup`: 4080 fits of four surrogate models on 51 outputs of seven engineering problems, with 5 random training samples at each of 4 training-set sizes. All numbers are medians over seeds on the fixed test split unless stated otherwise. Every figure is generated from `BM/results/raw_results.csv` by `BM/make_doc_figures.py`.
+This page reports the benchmark described in {doc}`benchmark_setup`: 4080 fits of four surrogate models on 51 outputs of seven engineering problems, with 5 random training samples at each of 4 training-set sizes. Kriging uses no random restarts and the ensemble uses three folds, matching the dashboard's Fast training settings. The benchmark retains its cubic RBF and measures individual model fits, not the complete dashboard workflow. All numbers are medians over seeds on the fixed test split unless stated otherwise. Every figure is generated from `BM/results/fast/raw_results.csv` by `BM/make_doc_figures.py`.
 
 ## Key findings
 
@@ -9,9 +9,9 @@ This page reports the benchmark described in {doc}`benchmark_setup`: 4080 fits o
 
 1. **A few hundred samples are enough for most outputs.** With 400 samples, Kriging and the ensemble meet all three acceptance criteria on **33 of 51 outputs**. Leaving out the 14-input truss and the three non-smooth outputs, they pass **30 of the remaining 33**. Three of the seven problems are passed in full by at least one model ({numref}`fig-bm-pass-matrix`).
 2. **Accuracy comes early.** Kriging already passes 19 outputs with 50 samples and 31 with 200. Beyond 200 samples the gains are small ({numref}`fig-bm-sample-efficiency`).
-3. **The ensemble is a safe default.** At $n = 400$ it is within 0.02 $R^2$ of the best of its three experts on 88% of outputs, and it beats the worst expert on every output from $n = 100$ upwards, **without knowing in advance which expert is best** ({numref}`fig-bm-ensemble`).
+3. **The ensemble is close to the best expert on most outputs.** At $n = 400$ it is within 0.02 $R^2$ of the best of its three experts on 94% of outputs, and it beats the worst expert on every output from $n = 100$ upwards ({numref}`fig-bm-ensemble`).
 4. **Results are stable.** The median seed-to-seed standard deviation of test $R^2$ falls from about 0.05 at $n = 50$ to 0.003 at $n = 400$ for Kriging and the ensemble ({numref}`fig-bm-seeds`).
-5. **Cost and accuracy trade off in a predictable way.** LS and RBF fit in milliseconds and pass 20 and 27 outputs. Kriging and the ensemble pass 33 but cost seconds to minutes per output at $n = 400$ ({numref}`fig-bm-cost`).
+5. **Cost and accuracy trade off.** LS and RBF fit in milliseconds and pass 20 and 27 outputs. Kriging and the ensemble pass 33 and take a few seconds per output at $n = 400$ in this run ({numref}`fig-bm-cost`).
 6. **The failures are informative, not random.** They concentrate on three deliberately non-smooth outputs, on the heavy-tailed member stresses of the 14-input truss, and on quadratic LS for strongly non-polynomial responses. Almost every failure is a tail failure ($R^2$ and worst-case error) rather than a large typical error.
 :::
 
@@ -29,12 +29,12 @@ Outputs passing all three criteria at $n = 400$ (median over 5 seeds), per model
 
 | Model | Outputs passing (of 51) | Datasets passed in full (of 7) | Mean rank by test $R^2$ |
 |---|---|---|---|
-| `Kriging` | **33** | 3 | **1.43** |
-| `Ensemble` | **33** | 3 | 1.71 |
+| `Kriging` | **33** | 3 | **1.47** |
+| `Ensemble` | **33** | 3 | 1.67 |
 | `RBF` | 27 | 3 | 3.12 |
 | `LS` | 20 | 1 | 3.75 |
 
-Kriging has the highest median $R^2$ on 34 outputs, the ensemble on 15 and LS on 2. {numref}`fig-bm-r2-heatmap` resolves this output by output. Every output is fitted to $R^2 > 0.9$ by at least one model, except the three non-smooth location outputs, three cylinder stress outputs (≈ 0.87) and most truss displacement and stress outputs.
+Kriging has the highest median $R^2$ on 33 outputs, the ensemble on 17 and LS on 1. {numref}`fig-bm-r2-heatmap` resolves this output by output. Every output is fitted to $R^2 > 0.9$ by at least one model, except the three non-smooth location outputs, three cylinder stress outputs (≈ 0.85–0.87) and most truss displacement and stress outputs.
 
 ```{figure} figures/benchmarks/r2_heatmap.png
 :name: fig-bm-r2-heatmap
@@ -54,17 +54,17 @@ Median test $R^2$ for all 51 outputs at $n = 400$, grouped by dataset. Bold cell
 Test $R^2$ averaged over each dataset's outputs against the number of training samples. The solid line is the mean over seeds, the dashed line the median, and the band ±1 standard deviation.
 ```
 
-Every model improves monotonically with more data on every dataset, apart from seed noise at $n \le 100$ ({numref}`fig-bm-overview`). The dataset-averaged median $R^2$ at $n = 400$ is:
+Most dataset-averaged curves improve with more data, although some dip between adjacent sizes ({numref}`fig-bm-overview`). The median across seeds of the dataset-averaged $R^2$ at $n = 400$ is:
 
 | Dataset | LS | RBF | Kriging | Ensemble |
 |---|---|---|---|---|
 | `aero_naca4_airfoil_panel` | 0.953 | 0.992 | **0.999** | 0.998 |
 | `heat_pin_fin` | 0.968 | 0.994 | **0.998** | **0.998** |
-| `heat_counterflow_hx_entu` | 0.925 | 0.971 | **0.986** | **0.986** |
-| `struct_thick_cylinder_lame` | 0.775 | 0.824 | **0.948** | **0.948** |
-| `aero_finite_wing_liftingline` | 0.890 | 0.913 | 0.940 | **0.944** |
-| `heat_2d_plate_conduction_fdm` | 0.718 | 0.686 | 0.798 | **0.829** |
-| `struct_10bar_truss_fem` | 0.499 | 0.538 | **0.701** | **0.701** |
+| `heat_counterflow_hx_entu` | 0.925 | 0.971 | **0.985** | **0.985** |
+| `struct_thick_cylinder_lame` | 0.775 | 0.824 | 0.942 | **0.944** |
+| `aero_finite_wing_liftingline` | 0.890 | 0.913 | 0.931 | **0.945** |
+| `heat_2d_plate_conduction_fdm` | 0.718 | 0.686 | 0.832 | **0.843** |
+| `struct_10bar_truss_fem` | 0.499 | 0.538 | **0.709** | 0.707 |
 
 Two features stand out. The quadratic LS **saturates**: its curves flatten well below the others on the cylinder, the heat exchanger and the plate, because a degree-2 polynomial can't represent those responses whatever the sample size. The interpolating models (RBF and Kriging) keep improving. Second, the gap between the solid mean and dashed median lines at small $n$ shows that the mean is pulled down by a few poor fits. The median, which the acceptance criteria use, is the more robust summary.
 
@@ -99,13 +99,13 @@ Kriging reaches 94% of its final pass count (31 of 33) with **200 samples**, and
 Outputs passing all criteria against the median fit time per output. Each line follows one model through $n = 50, 100, 200, 400$.
 ```
 
-{numref}`fig-bm-cost` shows the two regimes of the package. **LS and RBF** fit in 1–34 ms per output at $n = 400$, cheap enough to refit inside an optimization loop at every iteration. **Kriging and the ensemble** buy the extra 6–13 outputs with fits of 0.3–0.9 s at $n = 50$, 3.7–6.4 s at $n = 200$ and 3–4 minutes at $n = 400$.
+{numref}`fig-bm-cost` shows the two regimes of the package. Median fit and scoring times at $n = 400$ were about **1 ms for LS**, **22 ms for RBF**, **2.6 s for Kriging** and **4.4 s for the ensemble**. At $n = 50$, Kriging and the ensemble took 12 and 32 ms respectively; at $n = 200$, they took 0.20 and 0.33 s.
 
 :::{note}
-Fit times were measured while 24 fits ran concurrently, one BLAS thread each, so they are pessimistic for a single fit on an idle machine. The ranking and the orders of magnitude are what matter. The cost of Kriging is dominated by the likelihood optimization ({numref}`alg-kriging-mle`), whose gradient is currently estimated by finite differences.
+Times include fitting, prediction and scoring on the test set. They were measured with eight concurrent workers and one BLAS thread per worker, and are not end-to-end dashboard timings. Results depend on the hardware and workload. Kriging uses likelihood optimization with an analytic gradient ({numref}`alg-kriging-mle`).
 :::
 
-The ensemble costs 1.4–3× as much as Kriging (more at small $n$), because the cross-validation used to set its weights refits all three experts. In return it removes the need to pick a model, as the next section shows.
+The ensemble costs about 1.6–2.8× as much as Kriging in this run, because the cross-validation used to set its weights refits all three experts.
 
 ## The ensemble as a default
 
@@ -119,10 +119,10 @@ Difference between the ensemble's median test $R^2$ and that of its best (left) 
 
 The weighted ensemble combines LS, RBF and Kriging with weights proportional to their inverse cross-validated MSE ({doc}`theory`). {numref}`fig-bm-ensemble` compares it with its own experts:
 
-- **Against the best expert** (left) the median difference is essentially zero at every size (−0.0002 to −0.002). At $n = 400$ the ensemble is within 0.02 $R^2$ of the best expert on **88% of outputs** and at least as good on 29%.
+- **Against the best expert** (left) the median difference is close to zero at every size (between −0.0015 and zero). At $n = 400$ the ensemble is within 0.02 $R^2$ of the best expert on **48 of 51 outputs (94%)** and at least as good on 17 (33%).
 - **Against the worst expert** (right) it is better on **98% of outputs at $n = 50$ and on 100% from $n = 100$**, with a median gain of about 0.1 $R^2$.
 
-Which single model is best varies by output: Kriging on most, LS on smooth near-polynomial outputs such as the truss mass. The ensemble tracks the best one automatically. When the user can't afford to benchmark every model on their problem, the ensemble is the choice that is almost never much worse than the best.
+Which single model is best varies by output. The ensemble tracks the best expert closely on most outputs in this suite, but it does not guarantee the best result on a new problem.
 
 ## Stability across training samples
 
@@ -134,7 +134,7 @@ Which single model is best varies by output: Kriging on most, LS on smooth near-
 Standard deviation of test $R^2$ across the 5 random training samples, median over the 51 outputs.
 ```
 
-An engineer builds a surrogate from *one* sample of their model, so the spread across seeds measures how much the result depends on that particular sample ({numref}`fig-bm-seeds`). For Kriging, the median standard deviation of $R^2$ falls from 0.053 at $n = 50$ to 0.0025 at $n = 400$ (21×), and for the ensemble from 0.049 to 0.0034. LS is the most sample-sensitive at small $n$ (0.14 at $n = 50$), because a full quadratic (28 coefficients for $d = 6$, 120 for the truss) fitted to 50 points is barely determined. Its variability then flattens at about 0.011, as do RBF's: when a model is limited by its form rather than its data, more samples no longer reduce the spread.
+An engineer builds a surrogate from *one* sample of their model, so the spread across seeds measures how much the result depends on that particular sample ({numref}`fig-bm-seeds`). For Kriging, the median standard deviation of $R^2$ falls from 0.055 at $n = 50$ to 0.0025 at $n = 400$, and for the ensemble from 0.059 to 0.0032. LS is the most sample-sensitive at small $n$ (0.14 at $n = 50$), because a full quadratic (28 coefficients for $d = 6$, 120 for the truss) fitted to 50 points is barely determined. Its variability then flattens at about 0.011, as does RBF's.
 
 ## Per-problem discussion
 
@@ -160,7 +160,7 @@ On the pin fin every model passes every output ({numref}`fig-bm-lc-fin`), and Kr
 Thick cylinder: spread over seeds of each metric per output at $n = 400$.
 ```
 
-The Lamé solution is exact and smooth, yet LS and RBF pass none of its 8 outputs ({numref}`fig-bm-box-cyl`). The stresses are rational functions of the radii that are strongly curved near thin walls, which a quadratic can't follow, and the cubic RBF needs more points to resolve them. Kriging fits the hoop, axial and displacement outputs to $R^2 \ge 0.987$, and the ensemble to $R^2 \ge 0.979$. The remaining three failures (von Mises, Tresca and safety factor, $R^2 \approx 0.87$ in log space) all share the factor $p_i - p_o$ that vanishes inside the sampled domain (see {doc}`benchmark_setup`), and they also fail NMAX near that singularity. Von Mises and Tresca have identical scores because, at the bore, one is a constant multiple of the other.
+The Lamé solution is exact and smooth, yet LS and RBF pass none of its 8 outputs ({numref}`fig-bm-box-cyl`). The stresses are rational functions of the radii that are strongly curved near thin walls, which a quadratic can't follow, and the cubic RBF needs more points to resolve them. Kriging fits the hoop, axial and displacement outputs to $R^2 \ge 0.987$, and the ensemble to $R^2 \ge 0.979$. The remaining three failures (von Mises, Tresca and safety factor, $R^2 \approx 0.85$–$0.87$ in log space) all share the factor $p_i - p_o$ that vanishes inside the sampled domain (see {doc}`benchmark_setup`), and they also fail NMAX near that singularity. Von Mises and Tresca have identical scores because, at the bore, one is a constant multiple of the other.
 
 ### Truss: the high-dimensional case
 
@@ -172,7 +172,7 @@ The Lamé solution is exact and smooth, yet LS and RBF pass none of its 8 output
 10-bar truss: spread over seeds of each metric per output at $n = 400$.
 ```
 
-With 14 inputs, the truss is the problem where 400 samples are clearly not enough ({numref}`fig-bm-box-truss`). The mass, which is bilinear in density and areas, is fitted to $R^2 = 1.000$ by every model, and the always-positive stress in member 1 to $R^2 \ge 0.93$. The other member stresses and the nodal displacements behave like $1/A_e$ in the loaded members, which produces heavy, **signed** tails that can't be log-transformed. Their $R^2$ is 0.33–0.84 for Kriging, while their NRMSE is only 4–8% of the range. The surrogate captures the bulk of the response but misses the extreme members. The learning curve in {numref}`fig-bm-overview` is still rising at $n = 400$: this problem needs more data, a transformation of the areas (for example fitting in terms of $1/A_e$), or dimension reduction with {doc}`the collinearity filter <api>`.
+With 14 inputs, the truss is the problem where 400 samples are clearly not enough ({numref}`fig-bm-box-truss`). The mass, which is bilinear in density and areas, is fitted to $R^2 = 1.000$ by every model, and the always-positive stress in member 1 to $R^2 \ge 0.93$. The other member stresses and the nodal displacements behave like $1/A_e$ in the loaded members, which produces heavy, **signed** tails that can't be log-transformed. For Kriging, the other member stresses have $R^2$ of 0.36–0.84 and the nodal displacements about 0.54, while their NRMSE is 4–8% of the range. The learning curve in {numref}`fig-bm-overview` is still rising at $n = 400$: this problem may need more data, transformed inputs or dimension reduction with {doc}`the collinearity filter <api>`.
 
 ### Non-smooth outputs: wing and plate
 
@@ -199,10 +199,10 @@ This is also the practical message for users. A good NRMSE combined with a poor 
 ## Threats to validity
 
 - **Noise-free data.** All datasets are deterministic, so the benchmark measures approximation error only. With noisy data, interpolating models (RBF, Kriging with a tiny nugget) need regularization. Adding 1–5% output noise, as the dataset README suggests, is a natural extension.
-- **Fixed, untuned configurations.** One setting per model is used for all problems. Per-problem tuning (the LS degree, the RBF kernel, Kriging's correlation exponent) would improve some results. The benchmark reflects out-of-the-box behaviour.
+- **Fixed, untuned configurations.** One setting per model is used for all problems. Per-problem tuning may improve some results. The cubic RBF differs from the dashboard's default.
 - **Single-output fitting.** Each of the 51 outputs has its own surrogate. Correlations between outputs of the same problem are not exploited.
 - **Fixed test split.** Seeds vary the training sample and the model's internal randomness, not the test set. The test sets are large (135–573 points), so test-sampling noise is small compared with the effects discussed here.
-- **Timing under load.** Fit times were measured with 24 concurrent processes (see the note in the section on training cost above).
+- **Timing under load.** Times were measured with eight concurrent processes (see the note in the section on training cost above).
 
 ## Conclusion
 
@@ -211,7 +211,7 @@ The benchmark supports the premise of DDMO with evidence rather than anecdote:
 - Across seven engineering problems from three disciplines, a few hundred samples give surrogates that meet strict accuracy criteria on nearly all smooth outputs.
 - Kriging is the most accurate and most sample-efficient family.
 - RBF and LS are orders of magnitude cheaper to train and remain adequate for the smoother responses.
-- The weighted ensemble matches the best family without the user having to know which one that is.
+- The weighted ensemble is close to the best family on most outputs in this suite.
 
 The failures are concentrated where theory predicts them (discontinuities, singular or heavy-tailed responses, and 14 inputs with only 400 samples), and the metrics make those cases visible instead of averaging them away.
 
