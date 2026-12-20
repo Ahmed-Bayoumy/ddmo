@@ -1,3 +1,8 @@
+<div class="ddmo-home-logo" role="img" aria-label="DDMO">
+  <img class="brand-light" src="_static/logo-light.png" alt="">
+  <img class="brand-dark" src="_static/logo-dark.png" alt="">
+</div>
+
 # An open-source framework for efficient data-driven models for optimization.
 
 <div class="ddmo-hero">
@@ -44,6 +49,22 @@
     <h3>Compare and export</h3>
     <p>Train models in the dashboard, inspect validation metrics and export fitted models.</p>
   </div>
+  <div class="ddmo-feature">
+    <svg class="ddmo-card-icon" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+      <path d="M5 7h22M8 7l6 8v9l4 2V15l6-8"/>
+      <circle cx="7" cy="24" r="2"/><circle cx="25" cy="24" r="2"/>
+    </svg>
+    <h3>Screen features</h3>
+    <p>Identify redundant input columns before fitting a surrogate model.</p>
+  </div>
+  <div class="ddmo-feature">
+    <svg class="ddmo-card-icon" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+      <rect x="4" y="5" width="24" height="22" rx="2"/>
+      <path d="M4 12h24M12 12v15M18 20l2 2 4-5"/>
+    </svg>
+    <h3>Assess generalization</h3>
+    <p>Use holdout metrics and cross-validation to evaluate model predictions.</p>
+  </div>
 </div>
 
 ## Documentation
@@ -87,6 +108,13 @@
     </svg>
     <strong>Benchmarks</strong>
     <span class="desc">Results from seven engineering problems.</span>
+  </a>
+  <a class="ddmo-card" href="api.html">
+    <svg class="ddmo-card-icon" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+      <path d="M12 8L5 16l7 8M20 8l7 8-7 8M18 5l-4 22"/>
+    </svg>
+    <strong>API reference</strong>
+    <span class="desc">Classes and functions for models, data and persistence.</span>
   </a>
 </div>
 
