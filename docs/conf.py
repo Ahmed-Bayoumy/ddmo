@@ -9,7 +9,7 @@ SRC = ROOT / "src"
 sys.path.insert(0, os.fspath(SRC))
 sys.path.insert(0, os.fspath(Path(__file__).resolve().parent / "_ext"))
 
-project = "ddmo"
+project = "DDMO"
 author = "Ahmed H. Bayoumy"
 copyright = "2026, Ahmed H. Bayoumy"
 
@@ -63,44 +63,40 @@ myst_enable_extensions = [
 ]
 
 html_theme = "furo"
-html_title = f"ddmo {release}"
-html_short_title = "ddmo"
+html_title = f"DDMO {release}"
+html_short_title = "DDMO"
 html_static_path = ["_static"]
 html_css_files = [
-    (
-        "https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700"
-        "&family=STIX+Two+Text:ital,wght@0,400;0,600;1,400&display=swap"
-    ),
     "custom.css",
 ]
-html_favicon = "_static/favicon.svg"
+html_favicon = "_static/favicon.png"
 html_theme_options = {
     "sidebar_hide_name": False,
-    "light_logo": "logo-light.svg",
-    "dark_logo": "logo-dark.svg",
+    "light_logo": "logo-light.png",
+    "dark_logo": "logo-dark.png",
     "navigation_with_keys": True,
     "top_of_page_buttons": ["view"],
     "light_css_variables": {
-        "color-brand-primary": "#0f766e",
-        "color-brand-content": "#0e7490",
-        "color-brand-visited": "#0e7490",
+        "color-brand-primary": "#3453bc",
+        "color-brand-content": "#3453bc",
+        "color-brand-visited": "#3453bc",
         "color-api-name": "#0f172a",
-        "color-api-pre-name": "#0f766e",
-        "color-admonition-title--note": "#0e7490",
-        "color-admonition-title-background--note": "rgba(14, 116, 144, 0.1)",
-        "font-stack": "IBM Plex Sans, Segoe UI, system-ui, sans-serif",
-        "font-stack--monospace": "IBM Plex Mono, Consolas, monospace",
-        "font-stack--headings": "IBM Plex Sans, Segoe UI, system-ui, sans-serif",
+        "color-api-pre-name": "#3453bc",
+        "color-admonition-title--note": "#3453bc",
+        "color-admonition-title-background--note": "rgba(52, 83, 188, 0.1)",
+        "font-stack": "Inter, Segoe UI, system-ui, sans-serif",
+        "font-stack--monospace": "Consolas, monospace",
+        "font-stack--headings": "Inter, Segoe UI, system-ui, sans-serif",
     },
     "dark_css_variables": {
-        "color-brand-primary": "#5eead4",
-        "color-brand-content": "#67e8f9",
-        "color-brand-visited": "#67e8f9",
+        "color-brand-primary": "#a7bdff",
+        "color-brand-content": "#a7bdff",
+        "color-brand-visited": "#a7bdff",
         "color-api-name": "#e2e8f0",
-        "color-api-pre-name": "#5eead4",
-        "font-stack": "IBM Plex Sans, Segoe UI, system-ui, sans-serif",
-        "font-stack--monospace": "IBM Plex Mono, Consolas, monospace",
-        "font-stack--headings": "IBM Plex Sans, Segoe UI, system-ui, sans-serif",
+        "color-api-pre-name": "#a7bdff",
+        "font-stack": "Inter, Segoe UI, system-ui, sans-serif",
+        "font-stack--monospace": "Consolas, monospace",
+        "font-stack--headings": "Inter, Segoe UI, system-ui, sans-serif",
     },
 }
 

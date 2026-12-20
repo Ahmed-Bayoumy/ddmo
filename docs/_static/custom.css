@@ -1,39 +1,26 @@
-/* ddmo documentation theme, layered on top of Furo.
-   Furo's --color-* variables already switch with light/dark mode; the --ddmo-*
-   tokens below are redefined for dark mode at the bottom of this section. */
-
 body {
-  --ddmo-accent: #0f766e;
-  --ddmo-accent-2: #0e7490;
-  --ddmo-accent-soft: rgba(15, 118, 110, 0.08);
-  --ddmo-border: rgba(15, 23, 42, 0.09);
-  --ddmo-card: #ffffff;
-  --ddmo-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 24px rgba(15, 23, 42, 0.06);
-  --ddmo-hero: linear-gradient(135deg, #f0fdfa 0%, #ecfeff 55%, #f8fafc 100%);
+  --ddmo-accent: #3453bc;
+  --ddmo-accent-soft: rgba(52, 83, 188, 0.07);
+  --ddmo-border: #d7dfea;
+  --ddmo-card: #f5f7fc;
   --ddmo-rule: #1f2937;
   --ddmo-serif: "Latin Modern Roman", "CMU Serif", "Computer Modern Serif", "STIX Two Text", "Cambria", Georgia, serif;
 }
 
 body[data-theme="dark"] {
-  --ddmo-accent: #5eead4;
-  --ddmo-accent-2: #67e8f9;
-  --ddmo-accent-soft: rgba(94, 234, 212, 0.08);
-  --ddmo-border: rgba(226, 232, 240, 0.1);
-  --ddmo-card: #1a1c1e;
-  --ddmo-shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 24px rgba(0, 0, 0, 0.25);
-  --ddmo-hero: linear-gradient(135deg, rgba(15, 118, 110, 0.22) 0%, rgba(14, 116, 144, 0.14) 55%, transparent 100%);
+  --ddmo-accent: #a7bdff;
+  --ddmo-accent-soft: rgba(143, 166, 255, 0.1);
+  --ddmo-border: #334158;
+  --ddmo-card: #121b2d;
   --ddmo-rule: #cbd5e1;
 }
 
 @media (prefers-color-scheme: dark) {
   body:not([data-theme="light"]) {
-    --ddmo-accent: #5eead4;
-    --ddmo-accent-2: #67e8f9;
-    --ddmo-accent-soft: rgba(94, 234, 212, 0.08);
-    --ddmo-border: rgba(226, 232, 240, 0.1);
-    --ddmo-card: #1a1c1e;
-    --ddmo-shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 24px rgba(0, 0, 0, 0.25);
-    --ddmo-hero: linear-gradient(135deg, rgba(15, 118, 110, 0.22) 0%, rgba(14, 116, 144, 0.14) 55%, transparent 100%);
+    --ddmo-accent: #a7bdff;
+    --ddmo-accent-soft: rgba(143, 166, 255, 0.1);
+    --ddmo-border: #334158;
+    --ddmo-card: #121b2d;
     --ddmo-rule: #cbd5e1;
   }
 }
@@ -51,14 +38,18 @@ body[data-theme="dark"] {
 }
 
 .sidebar-logo {
-  width: 2.1rem;
-  height: 2.1rem;
+  width: 10rem;
+  height: auto;
+  max-width: 100%;
 }
 
 .sidebar-brand-text {
-  font-size: 1.35rem;
-  font-weight: 700;
-  letter-spacing: -0.01em;
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
 }
 
 .sidebar-tree .caption,
@@ -96,53 +87,32 @@ body[data-theme="dark"] {
 /* ---------------------------------------------------------------- landing page */
 
 .ddmo-hero {
-  margin: 2.4rem 0 2rem;
-  padding: 2.2rem 2rem 2rem;
-  border: 1px solid var(--ddmo-border);
-  border-radius: 20px;
-  background: var(--ddmo-hero);
+  margin: 0 0 4rem;
+  text-align: center;
 }
 
-.ddmo-hero .eyebrow {
-  display: inline-block;
-  margin-bottom: 0.8rem;
-  padding: 0.2rem 0.7rem;
-  border-radius: 999px;
-  background: var(--ddmo-accent-soft);
-  color: var(--ddmo-accent);
-  font-size: 0.78rem;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-}
-
-/* The page's Markdown title stays in the document for accessibility but the hero replaces it visually. */
 .content section > h1:has(+ .ddmo-hero) {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
-}
-
-.ddmo-hero .hero-title {
-  margin: 0 0 0.6rem;
+  margin: 3rem 0 0.6rem;
+  text-align: center;
   font-weight: 700;
   letter-spacing: -0.03em;
-  font-size: 2.6rem;
+  font-size: clamp(2.4rem, 5vw, 3.5rem);
   line-height: 1.1;
 }
 
-.ddmo-hero .hero-title .grad {
-  background: linear-gradient(90deg, var(--ddmo-accent), var(--ddmo-accent-2));
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+.content section > h1:has(+ .ddmo-hero)::before {
+  content: "DDMO";
+  display: block;
+  margin-bottom: 0.8rem;
+  color: var(--ddmo-accent);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
 }
 
 .ddmo-hero p.lead {
   max-width: 40rem;
-  margin: 0 0 1.4rem;
+  margin: 1rem auto 1.5rem;
   color: var(--color-foreground-secondary);
   font-size: 1.1rem;
   line-height: 1.6;
@@ -151,6 +121,7 @@ body[data-theme="dark"] {
 .ddmo-hero .actions {
   display: flex;
   flex-wrap: wrap;
+  justify-content: center;
   gap: 0.6rem;
 }
 
@@ -159,23 +130,22 @@ body[data-theme="dark"] {
   align-items: center;
   gap: 0.4rem;
   padding: 0.55rem 1.1rem;
-  border-radius: 10px;
+  border-radius: 999px;
   border: 1px solid var(--ddmo-border);
   background: var(--ddmo-card);
   color: var(--color-foreground-primary) !important;
   font-weight: 600;
   text-decoration: none !important;
-  transition: transform 0.12s, box-shadow 0.12s;
+  transition: border-color 0.12s;
 }
 
 .ddmo-button:hover {
-  transform: translateY(-1px);
-  box-shadow: var(--ddmo-shadow);
+  border-color: var(--ddmo-accent);
 }
 
 .ddmo-button.primary {
-  border-color: transparent;
-  background: linear-gradient(120deg, #0f766e, #0e7490);
+  border-color: #3453bc;
+  background: #3453bc;
   color: #ffffff !important;
 }
 
@@ -186,35 +156,32 @@ body[data-theme="dark"] {
   margin: 1.2rem 0 2rem;
 }
 
-a.ddmo-card {
+a.ddmo-card,
+.ddmo-feature {
   display: block;
   padding: 1.1rem 1.2rem;
   border: 1px solid var(--ddmo-border);
-  border-radius: 16px;
+  border-radius: 8px;
   background: var(--ddmo-card);
   color: var(--color-foreground-primary) !important;
   text-decoration: none !important;
-  transition: transform 0.15s, box-shadow 0.15s, border-color 0.15s;
+  transition: border-color 0.15s;
 }
 
 a.ddmo-card:hover {
-  transform: translateY(-2px);
   border-color: var(--ddmo-accent);
-  box-shadow: var(--ddmo-shadow);
 }
 
-.ddmo-card .icon {
-  display: grid;
-  place-items: center;
-  width: 2.3rem;
-  height: 2.3rem;
-  margin-bottom: 0.7rem;
-  border-radius: 10px;
-  background: var(--ddmo-accent-soft);
-  color: var(--ddmo-accent);
-  font-family: var(--ddmo-serif);
-  font-size: 1.15rem;
-  font-weight: 600;
+.ddmo-card-icon {
+  display: block;
+  width: 2rem;
+  height: 2rem;
+  margin-bottom: 0.9rem;
+  fill: none;
+  stroke: var(--ddmo-accent);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .ddmo-card strong {
@@ -229,20 +196,21 @@ a.ddmo-card:hover {
   line-height: 1.5;
 }
 
-.ddmo-models {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  margin: 0.4rem 0 1.5rem;
+.ddmo-feature h3 {
+  margin: 0 0 0.4rem;
+  font-size: 1.02rem;
 }
 
-.ddmo-models span {
-  padding: 0.25rem 0.75rem;
-  border: 1px solid var(--ddmo-border);
-  border-radius: 999px;
-  background: var(--ddmo-card);
-  font-family: var(--font-stack--monospace);
-  font-size: 0.82rem;
+.ddmo-feature p {
+  margin: 0;
+  color: var(--color-foreground-secondary);
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
+.content #why-use-ddmo > h2 {
+  border: 0;
+  text-align: center;
 }
 
 /* ---------------------------------------------------------------- code, math, tables */
@@ -425,7 +393,7 @@ a.ddmo-card:hover {
     padding: 1.4rem 1.1rem;
   }
 
-  .ddmo-hero .hero-title {
+  .content section > h1:has(+ .ddmo-hero) {
     font-size: 2rem;
   }
 

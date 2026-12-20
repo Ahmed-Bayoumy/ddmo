@@ -68,7 +68,9 @@ $$
 - `kriging` maps to {py:mod}`ddmo.models.kriging`,
 - `ensemble` constructs a `WeightedEnsemble` around LS, RBF, and Kriging experts.
 
-This function is the backend's control point for exposing hyperparameters through the dashboard.
+The `kriging_n_restarts` and `cv_folds` parameters default to 5; the dashboard's Fast mode
+sets them to 0 and 3, respectively. `cv_folds` controls both ensemble weighting and predicted
+training $R^2$. Standard mode uses the defaults.
 
 ## Evaluation outputs
 
@@ -90,6 +92,13 @@ $$
 ## Cross-validated predicted training $R^2$
 
 `_predicted_r2_train_cv()` computes out-of-fold predictions on the training set and then evaluates $R^2$ on those stitched predictions. This approximates how well each model generalizes before seeing the holdout set.
+
+When the ensemble and individual experts are selected together, evaluation reuses matching
+expert fits from the ensemble for the individual models, including their out-of-fold
+predictions. The ensemble's own predicted training $R^2$ still uses nested cross-validation:
+each outer-fold ensemble recomputes its weights using inner folds. This can be expensive for
+large datasets, particularly with Kriging. The standalone LS fit is not reused when its
+lasso setting differs from the ensemble's LS expert.
 
 ```{algorithm}
 :name: alg-cv-predicted-r2
@@ -130,7 +139,7 @@ Lower values are better.
 The frontend uses `ddmo.save_model()` to serialize fitted estimators into a `pickle`-based envelope containing:
 
 - format name and version,
-- `ddmo` version,
+- DDMO version,
 - timestamp,
 - model class name,
 - fitted estimator,

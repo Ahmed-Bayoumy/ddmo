@@ -1,13 +1,16 @@
 from __future__ import annotations
 
 import base64
+import copy
 import io
 from dataclasses import dataclass
+from typing import Any
 
 import numpy as np
 import pandas as pd
 
 from ddmo import LS, RBF, Kriging, WeightedEnsemble
+from ddmo.base import BaseSurrogateModel
 from ddmo.metrics import mae, mape, mse, r2, rmse
 
 
@@ -69,7 +72,7 @@ def split_train_test(
     return X[train_idx], X[test_idx], y[train_idx], y[test_idx]
 
 
-def build_model(model_key: str, params: dict) -> object:
+def build_model(model_key: str, params: dict) -> BaseSurrogateModel:
     if model_key == "ls":
         return LS(
             degree=int(params.get("ls_degree", 2)),
@@ -86,6 +89,7 @@ def build_model(model_key: str, params: dict) -> object:
         return Kriging(
             p=float(params.get("kriging_p", 2.0)),
             nugget=float(params.get("kriging_nugget", 1e-10)),
+            n_restarts=int(params.get("kriging_n_restarts", 5)),
         )
     if model_key == "ensemble":
         experts = [
@@ -98,22 +102,32 @@ def build_model(model_key: str, params: dict) -> object:
             Kriging(
                 p=float(params.get("kriging_p", 2.0)),
                 nugget=float(params.get("kriging_nugget", 1e-10)),
+                n_restarts=int(params.get("kriging_n_restarts", 5)),
             ),
         ]
-        return WeightedEnsemble(experts=experts, weights="cv")
+        return WeightedEnsemble(experts=experts, weights="cv", n_folds=int(params.get("cv_folds", 5)))
 
     raise ValueError(f"Unsupported model key: {model_key}")
 
 
 def evaluate_model(
-    model: object,
+    model: BaseSurrogateModel,
     X_train: np.ndarray,
     y_train: np.ndarray,
     X_test: np.ndarray,
     y_test: np.ndarray,
-) -> dict[str, float | np.ndarray]:
+) -> dict[str, Any]:
     model.fit(X_train, y_train)
+    return _evaluate_fitted_model(model, X_train, y_train, X_test, y_test)
 
+
+def _evaluate_fitted_model(
+    model: BaseSurrogateModel,
+    X_train: np.ndarray,
+    y_train: np.ndarray,
+    X_test: np.ndarray,
+    y_test: np.ndarray,
+) -> dict[str, Any]:
     pred_train = model.predict(X_train)
     pred_test = model.predict(X_test)
     train_mean = float(np.mean(y_train))
@@ -151,6 +165,7 @@ def _predicted_r2_train_cv(
     y_train: np.ndarray,
     n_folds: int = 5,
     random_state: int = 0,
+    expert_predictions: dict[int, np.ndarray] | None = None,
 ) -> float:
     n_samples = X_train.shape[0]
     n_folds = min(max(2, n_folds), n_samples)
@@ -168,6 +183,11 @@ def _predicted_r2_train_cv(
         model = build_model(model_key, params)
         model.fit(X_train[train_idx], y_train[train_idx])
         y_oof[val_idx] = model.predict(X_train[val_idx])
+        if expert_predictions is not None:
+            if not isinstance(model, WeightedEnsemble):
+                raise TypeError("Expert predictions require a weighted ensemble.")
+            for expert_idx, predictions in expert_predictions.items():
+                predictions[val_idx] = model.experts[expert_idx].predict(X_train[val_idx])
 
     return float(r2(y_train, y_oof))
 
@@ -245,17 +265,53 @@ def evaluate_models(
     if not model_keys:
         raise ValueError("Please select at least one model.")
 
-    results: list[dict[str, float | int | str | np.ndarray]] = []
-    for model_key in model_keys:
-        model = build_model(model_key, params)
-        out = evaluate_model(model, X_train, y_train, X_test, y_test)
-        out["predicted_r2_train"] = _predicted_r2_train_cv(
-            model_key,
-            params,
-            X_train,
-            y_train,
+    shared_experts = {"rbf": 1, "kriging": 2}
+    if "ls" in model_keys and float(params.get("ls_lasso", 0.0)) == 0.0:
+        shared_experts["ls"] = 0
+    shared_experts = {key: i for key, i in shared_experts.items() if key in model_keys}
+
+    ensemble: WeightedEnsemble | None = None
+    ensemble_out = None
+    expert_predictions: dict[int, np.ndarray] = {}
+    if "ensemble" in model_keys and shared_experts:
+        candidate = build_model("ensemble", params)
+        if not isinstance(candidate, WeightedEnsemble):
+            raise TypeError("The ensemble model must be a weighted ensemble.")
+        ensemble = candidate
+        ensemble_out = evaluate_model(ensemble, X_train, y_train, X_test, y_test)
+        expert_predictions = {
+            i: np.empty(len(y_train), dtype=float) for i in shared_experts.values()
+        }
+        ensemble_out["predicted_r2_train"] = _predicted_r2_train_cv(
+            "ensemble", params, X_train, y_train,
+            n_folds=int(params.get("cv_folds", 5)),
             random_state=int(params.get("random_state", 0)),
+            expert_predictions=expert_predictions,
         )
+
+    results: list[dict[str, Any]] = []
+    for model_key in model_keys:
+        if model_key == "ensemble" and ensemble_out is not None:
+            out = copy.deepcopy(ensemble_out)
+        elif ensemble is not None and model_key in shared_experts:
+            i = shared_experts[model_key]
+            model = copy.deepcopy(ensemble.experts[i])
+            out = _evaluate_fitted_model(model, X_train, y_train, X_test, y_test)
+            out["predicted_r2_train"] = (
+                float(r2(y_train, expert_predictions[i]))
+                if len(y_train) >= 2 else float("nan")
+            )
+        else:
+            model = build_model(model_key, params)
+            out = evaluate_model(model, X_train, y_train, X_test, y_test)
+            out["predicted_r2_train"] = _predicted_r2_train_cv(
+                model_key,
+                params,
+                X_train,
+                y_train,
+                n_folds=int(params.get("cv_folds", 5)),
+                random_state=int(params.get("random_state", 0)),
+            )
         out["model_key"] = model_key
         out["generalization_rmse_gap"] = float(out["test_rmse"] - out["train_rmse"])
         out["generalization_r2_gap"] = float(out["train_r2"] - out["test_r2"])

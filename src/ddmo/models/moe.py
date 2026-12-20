@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import copy
 from collections.abc import Sequence
 
 import numpy as np
@@ -52,7 +51,7 @@ class WeightedEnsemble(BaseSurrogateModel):
         for test in folds:
             train = np.setdiff1d(np.arange(n), test)
             for j, expert in enumerate(self.experts):
-                model = copy.deepcopy(expert).fit(X[train], y[train])
+                model = expert._cv_clone().fit(X[train], y[train])
                 mse[j] += np.sum((model.predict(X[test]) - y[test]) ** 2)
         mse /= n
         self.cv_mse_ = mse
@@ -61,6 +60,10 @@ class WeightedEnsemble(BaseSurrogateModel):
     def _fit_impl(self, X: np.ndarray, y: np.ndarray):
         if not self.experts:
             raise ValueError("At least one expert model must be provided.")
+
+        # Fit first so experts like Kriging can warm-start their cross-validation refits.
+        for expert in self.experts:
+            expert.fit(X, y)
 
         if self.weights is None or (isinstance(self.weights, str) and self.weights == "uniform"):
             weights = np.ones(len(self.experts))
@@ -79,9 +82,6 @@ class WeightedEnsemble(BaseSurrogateModel):
         if weights.sum() <= 0:
             raise ValueError("weights must not all be zero.")
         self.weights_ = weights / weights.sum()
-
-        for expert in self.experts:
-            expert.fit(X, y)
         return self
 
     def _predict_impl(self, X: np.ndarray) -> np.ndarray:

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import copy
 from typing import Any
 
 import numpy as np
@@ -53,12 +54,19 @@ class Kriging(BaseSurrogateModel):
         self._alpha = None
         self._rinv_ones = None
         self._ones_rinv_ones = None
+        self._warm_theta = None
 
-    def _correlation(self, X1: np.ndarray, X2: np.ndarray, theta: np.ndarray) -> np.ndarray:
-        weighted = np.zeros((X1.shape[0], X2.shape[0]))
-        for k in range(X1.shape[1]):
-            weighted += theta[k] * np.abs(X1[:, k, None] - X2[None, :, k]) ** self.p
-        return np.exp(-weighted)
+    def _distances(self, X1: np.ndarray, X2: np.ndarray) -> np.ndarray:
+        """Per-dimension ``|x_k - x'_k| ** p``, shape ``(d, n1, n2)``."""
+        diff = np.abs(X1.T[:, :, None] - X2.T[:, None, :])
+        return diff * diff if self.p == 2.0 else diff**self.p
+
+    def _correlation(
+        self, X1: np.ndarray, X2: np.ndarray, theta: np.ndarray, dist: np.ndarray | None = None
+    ) -> np.ndarray:
+        if dist is None:
+            dist = self._distances(X1, X2)
+        return np.exp(-np.tensordot(theta, dist, axes=1))
 
     def _factorize(self, R: np.ndarray) -> tuple[tuple[np.ndarray, bool], float]:
         """Cholesky of ``R + nugget*I``, growing the nugget until R is numerically SPD."""
@@ -71,9 +79,12 @@ class Kriging(BaseSurrogateModel):
                 nugget = max(nugget * 10.0, 1e-12)
         raise LinAlgError("Correlation matrix is not positive definite even with a large nugget.")
 
-    def _concentrated_fit(self, X: np.ndarray, y: np.ndarray, theta: np.ndarray) -> dict[str, Any]:
+    def _concentrated_fit(
+        self, X: np.ndarray, y: np.ndarray, theta: np.ndarray, dist: np.ndarray | None = None
+    ) -> dict[str, Any]:
         n = X.shape[0]
-        chol, nugget = self._factorize(self._correlation(X, X, theta))
+        R = self._correlation(X, X, theta, dist)
+        chol, nugget = self._factorize(R)
         ones = np.ones(n)
         rinv_ones = cho_solve(chol, ones)
         ones_rinv_ones = float(ones @ rinv_ones)
@@ -83,6 +94,7 @@ class Kriging(BaseSurrogateModel):
         sigma2 = max(float(resid @ alpha) / n, np.finfo(float).tiny)
         log_det = 2.0 * np.sum(np.log(np.diag(chol[0])))
         return {
+            "R": R,
             "chol": chol,
             "nugget": nugget,
             "beta": beta,
@@ -97,22 +109,49 @@ class Kriging(BaseSurrogateModel):
         d = X.shape[1]
         lo, hi = np.log10(self.theta_bounds[0]), np.log10(self.theta_bounds[1])
 
-        def objective(log_theta: np.ndarray) -> float:
+        n = X.shape[0]
+        dist = self._distances(X, X)  # reused by every likelihood evaluation
+        eye = np.eye(n)
+
+        def objective(log_theta: np.ndarray) -> tuple[float, np.ndarray]:
+            theta = 10.0**log_theta
             try:
-                return self._concentrated_fit(X, y, 10.0**log_theta)["neg_log_likelihood"]
+                fit = self._concentrated_fit(X, y, theta, dist)
             except LinAlgError:
-                return np.inf
+                return 1e300, np.zeros(d)
+            # d(NLL)/d(log10 theta_k) with dR/dtheta_k = -dist_k * R; beta is profiled out.
+            rinv = cho_solve(fit["chol"], eye)
+            alpha = fit["alpha"]
+            grad = np.empty(d)
+            for k in range(d):
+                dr = dist[k] * fit["R"]
+                grad[k] = np.log(10.0) * theta[k] * (
+                    alpha @ dr @ alpha / fit["sigma2"] - np.sum(rinv * dr)
+                )
+            return fit["neg_log_likelihood"], grad
 
         rng = np.random.default_rng(self.random_state)
-        starts = [np.full(d, 0.5 * (lo + hi))]
+        starts = []
+        if self._warm_theta is not None:
+            starts.append(np.clip(np.log10(self._warm_theta), lo, hi))
+        else:
+            starts.append(np.full(d, 0.5 * (lo + hi)))
         starts += [rng.uniform(lo, hi, size=d) for _ in range(max(self.n_restarts, 0))]
 
         best_x, best_f = starts[0], np.inf
         for x0 in starts:
-            res = minimize(objective, x0, method="L-BFGS-B", bounds=[(lo, hi)] * d)
+            res = minimize(objective, x0, jac=True, method="L-BFGS-B", bounds=[(lo, hi)] * d)
             if np.isfinite(res.fun) and res.fun < best_f:
                 best_x, best_f = res.x, res.fun
         return 10.0**best_x
+
+    def _cv_clone(self) -> Kriging:
+        """Unfitted copy for cross-validation that re-optimizes theta from the full-data optimum."""
+        clone = copy.deepcopy(self)
+        if self.theta is None and self.theta_ is not None:
+            clone._warm_theta = self.theta_.copy()
+            clone.n_restarts = 0
+        return clone
 
     def _fit_impl(self, X: np.ndarray, y: np.ndarray):
         if not 0.0 < self.p <= 2.0:

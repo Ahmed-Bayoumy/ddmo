@@ -1,6 +1,6 @@
 # Theory And Algorithms
 
-This section documents the mathematical definitions implemented by the backend and core package.
+The following definitions describe the models implemented in DDMO.
 
 ## Notation
 

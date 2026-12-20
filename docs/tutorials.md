@@ -2,7 +2,7 @@
 
 ## Tutorial 1: Compare surrogate models on sampled data
 
-This tutorial trains several models on the same dataset and compares their holdout accuracy.
+Train several models on the same dataset and compare their holdout accuracy.
 
 ```python
 import numpy as np
@@ -96,5 +96,3 @@ result = minimize(
     jac=lambda x: model.predict_gradient(x[None, :])[0],
 )
 ```
-
-This workflow is especially useful when the surrogate replaces a high-cost deterministic simulation.

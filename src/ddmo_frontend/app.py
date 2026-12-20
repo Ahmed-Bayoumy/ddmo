@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import io
 import re
 import uuid
 from collections import OrderedDict
@@ -70,9 +71,6 @@ def _cache_run(run: dict) -> str:
 
 def _slug(text: str) -> str:
     return re.sub(r"[^A-Za-z0-9_-]+", "_", str(text)).strip("_") or "target"
-
-
-# ---------- Layout building blocks ----------
 
 
 def _field(label, component, hint=None) -> html.Div:
@@ -189,9 +187,6 @@ def _columns(names, text_columns=("Model", "Metric")) -> list[dict]:
     ]
 
 
-# ---------- Figures ----------
-
-
 def _placeholder_fig(message: str) -> go.Figure:
     fig = go.Figure()
     fig.update_layout(
@@ -245,9 +240,6 @@ def _graph(id_, message) -> html.Div:
         dcc.Graph(id=id_, figure=_placeholder_fig(message), config={"displaylogo": False}),
         className="card graph-card",
     )
-
-
-# ---------- Page sections ----------
 
 
 def _export_card() -> html.Div:
@@ -377,6 +369,21 @@ def _sidebar() -> html.Aside:
                 className="chip-list",
                 labelClassName="chip",
                 style={"marginBottom": "14px"},
+            ),
+            _field(
+                "Training mode",
+                dcc.RadioItems(
+                    id="training-mode",
+                    options=[
+                        {"label": "Fast", "value": "fast"},
+                        {"label": "Standard", "value": "standard"},
+                    ],
+                    value="fast",
+                    className="segmented",
+                    labelClassName="segment",
+                ),
+                "Fast: 3-fold CV and no random Kriging restarts. Standard: 5 folds and 5 restarts. "
+                "Results and validation scores may differ.",
             ),
             _collapsible(
                 "Least squares",
@@ -650,6 +657,7 @@ def create_app() -> Dash:
         State("target-column", "value"),
         State("feature-columns", "value"),
         State("model-keys", "value"),
+        State("training-mode", "value"),
         State("ranking-mode", "value"),
         State("test-ratio", "value"),
         State("random-state", "value"),
@@ -676,6 +684,7 @@ def create_app() -> Dash:
         target_column,
         feature_columns,
         model_keys,
+        training_mode,
         ranking_mode,
         test_ratio,
         random_state,
@@ -705,8 +714,10 @@ def create_app() -> Dash:
             return fail("Please select a target column.")
         if not model_keys:
             return fail("Select at least one model to compare.")
+        if training_mode not in ("fast", "standard"):
+            return fail("Select a valid training mode.")
 
-        frame = pd.read_json(data_json, orient="split")
+        frame = pd.read_json(io.StringIO(data_json), orient="split")
         if not feature_columns:
             feature_columns = [c for c in frame.columns if c != target_column]
         if not feature_columns:
@@ -725,6 +736,8 @@ def create_app() -> Dash:
             "rbf_kernel": rbf_kernel or "gaussian",
             "kriging_p": _parse_float(kriging_p, 2.0),
             "kriging_nugget": _parse_float(kriging_nugget, 1e-10),
+            "kriging_n_restarts": 0 if training_mode == "fast" else 5,
+            "cv_folds": 3 if training_mode == "fast" else 5,
             "random_state": _parse_int(random_state, 0),
         }
         metric_weights = {

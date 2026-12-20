@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import copy
 from abc import ABC, abstractmethod
 from typing import Any
 
@@ -10,7 +11,7 @@ from .metrics import r2
 
 
 class BaseSurrogateModel(ABC):
-    """Abstract base template for all surrogate models in ddmo.
+    """Base class for surrogate models.
 
     Subclasses implement ``_fit_impl`` and ``_predict_impl``, which receive
     inputs that are already validated and (if ``normalize``) standardized with
@@ -97,3 +98,7 @@ class BaseSurrogateModel(ABC):
     def _gradient_impl(self, X: np.ndarray) -> np.ndarray:
         """Model-specific gradient with respect to the (normalized) inputs."""
         raise NotImplementedError(f"{type(self).__name__} does not provide gradients.")
+
+    def _cv_clone(self) -> BaseSurrogateModel:
+        """Unfitted copy used for cross-validation; models may override to make refits cheaper."""
+        return copy.deepcopy(self)

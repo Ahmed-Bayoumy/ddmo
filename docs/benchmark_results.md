@@ -206,7 +206,7 @@ This is also the practical message for users. A good NRMSE combined with a poor 
 
 ## Conclusion
 
-The benchmark supports the premise of `ddmo` with evidence rather than anecdote:
+The benchmark supports the premise of DDMO with evidence rather than anecdote:
 
 - Across seven engineering problems from three disciplines, a few hundred samples give surrogates that meet strict accuracy criteria on nearly all smooth outputs.
 - Kriging is the most accurate and most sample-efficient family.
