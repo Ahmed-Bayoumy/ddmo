@@ -6,6 +6,13 @@
 [![Docs build](https://github.com/Ahmed-Bayoumy/ddmo/actions/workflows/docs.yml/badge.svg?branch=DEV)](https://github.com/Ahmed-Bayoumy/ddmo/actions/workflows/docs.yml)
 [![Documentation](https://img.shields.io/badge/docs-github.io-3453bc?logo=readthedocs&logoColor=white)](https://ahmed-bayoumy.github.io/ddmo/)
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/_static/logo-dark.png">
+    <img width="500" alt="DDMO logo" src="docs/_static/logo-light.png">
+  </picture>
+</p>
+
 Documentation: <https://ahmed-bayoumy.github.io/ddmo/>
 
 Data-Driven Models for Optimization fits surrogate models to sampled data using NumPy and SciPy.
