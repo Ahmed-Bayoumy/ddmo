@@ -69,7 +69,7 @@ HERE = Path(__file__).resolve().parent
 if importlib.util.find_spec("ddmo") is None:  # running from a source checkout without installing
     sys.path.insert(0, str(HERE.parent / "src"))
 
-from ddmo import LS, RBF, Kriging, WeightedEnsemble
+from ddmo import LS, RBF, Kriging, RandomForest, WeightedEnsemble
 
 # ---------------------------------------------------------------------------
 # Configuration
@@ -86,9 +86,10 @@ DATASETS: dict[str, dict] = {
     "heat_counterflow_hx_entu": {"n_inputs": 7, "log_inputs": ("m_hot_kg_s", "m_cold_kg_s", "UA_W_K")},
 }
 
-MODELS = ("LS", "RBF", "Kriging", "Ensemble")
+MODELS = ("LS", "RBF", "Kriging", "RandomForest", "Ensemble", "Ensemble+RF")
 # Rough relative cost per fit, used only to schedule expensive jobs first.
-_MODEL_COST = {"LS": 0.01, "RBF": 0.1, "Kriging": 1.0, "Ensemble": 2.5}
+_MODEL_COST = {"LS": 0.01, "RBF": 0.1, "Kriging": 1.0, "RandomForest": 0.5,
+               "Ensemble": 2.5, "Ensemble+RF": 3.0}
 
 
 def build_model(name: str, seed: int, kriging_restarts: int = 2):
@@ -99,8 +100,13 @@ def build_model(name: str, seed: int, kriging_restarts: int = 2):
         return RBF(kernel="cubic")
     if name == "Kriging":
         return Kriging(n_restarts=kriging_restarts, random_state=seed)
-    if name == "Ensemble":
-        experts = [build_model(model, seed, kriging_restarts) for model in ("LS", "RBF", "Kriging")]
+    if name == "RandomForest":
+        return RandomForest(random_state=seed)
+    if name in ("Ensemble", "Ensemble+RF"):
+        members = ("LS", "RBF", "Kriging")
+        if name == "Ensemble+RF":
+            members += ("RandomForest",)
+        experts = [build_model(model, seed, kriging_restarts) for model in members]
         return WeightedEnsemble(experts=experts, weights="cv", n_folds=3, random_state=seed)
     raise ValueError(f"Unknown model {name!r}")
 
@@ -296,11 +302,11 @@ def evaluate_criteria(raw: pd.DataFrame, thresholds: dict[str, float]) -> pd.Dat
 # Plots
 # ---------------------------------------------------------------------------
 
-# Categorical slots 1-4 of the validated reference palette (fixed order: color follows
-# the model, never its rank). Two slots are below 3:1 contrast on the surface, so
-# every chart also carries a legend and a distinct marker per model.
-MODEL_COLORS = {"LS": "#2a78d6", "RBF": "#eb6834", "Kriging": "#1baf7a", "Ensemble": "#eda100"}
-MODEL_MARKERS = {"LS": "o", "RBF": "s", "Kriging": "^", "Ensemble": "D"}
+# Colors and markers follow the model, not its rank.
+MODEL_COLORS = {"LS": "#2a78d6", "RBF": "#eb6834", "Kriging": "#1baf7a", "RandomForest": "#9563c6",
+                "Ensemble": "#eda100", "Ensemble+RF": "#c54d76"}
+MODEL_MARKERS = {"LS": "o", "RBF": "s", "Kriging": "^", "RandomForest": "P",
+                 "Ensemble": "D", "Ensemble+RF": "X"}
 INK, INK_2, MUTED, GRID, AXIS, SURFACE = "#0b0b0b", "#52514e", "#898781", "#e1e0d9", "#c3c2b7", "#fcfcfb"
 SEQUENTIAL = ["#cde2fb", "#9ec5f4", "#6da7ec", "#3987e5", "#256abf", "#184f95", "#0d366b"]
 
@@ -415,7 +421,7 @@ def plot_learning_curves(raw, dataset, models, thresholds, out: Path, plt) -> No
         ax.set_title(f"{METRIC_LABELS[metric]} (mean over {n_outputs} outputs)", loc="left")
     fig.suptitle(f"{_pretty(dataset)} — learning curves over {n_seeds} seeds", x=0.01, ha="left",
                  fontweight="bold", color=INK)
-    fig.legend(handles=_model_handles(models) + _style_legend_handles(), loc="outside lower center", ncol=7)
+    fig.legend(handles=_model_handles(models) + _style_legend_handles(), loc="outside lower center", ncol=5)
     fig.savefig(out / f"learning_curves_{dataset}.png", dpi=150)
     plt.close(fig)
 
@@ -470,7 +476,7 @@ def plot_boxplots(raw, dataset, models, thresholds, out: Path, plt) -> None:
     ]
     fig.suptitle(f"{_pretty(dataset)} — test-set metrics at n = {n_max}, spread over seeds", x=0.01,
                  ha="left", fontweight="bold", color=INK)
-    fig.legend(handles=_model_handles(models) + extra, loc="outside lower center", ncol=6)
+    fig.legend(handles=_model_handles(models) + extra, loc="outside lower center", ncol=5)
     fig.savefig(out / f"boxplots_{dataset}.png", dpi=150)
     plt.close(fig)
 
@@ -525,7 +531,7 @@ def plot_overview(raw, models, thresholds, out: Path, plt) -> None:
         ax.set_visible(False)
     fig.suptitle("Test R² (mean over outputs) vs training samples — all datasets", x=0.01, ha="left",
                  fontweight="bold", color=INK)
-    fig.legend(handles=_model_handles(models) + _style_legend_handles(), loc="outside lower center", ncol=7)
+    fig.legend(handles=_model_handles(models) + _style_legend_handles(), loc="outside lower center", ncol=5)
     fig.savefig(out / "overview_r2.png", dpi=150)
     plt.close(fig)
 
@@ -596,7 +602,7 @@ def write_report(raw, criteria, args, thresholds, elapsed: float, out: Path) -> 
                 f"| {r['dataset']} | {r['model']} | {r['output']} | {r['r2']:.3f} | {r['nrmse']:.3f} | "
                 f"{r['nmax']:.3f} | {r['failed_fits']} |"
             )
-    lines += ["", "Plots are in `plots/`; raw and aggregated numbers in the CSV files next to this report.", ""]
+    lines += ["", "When generated, plots are in `plots/`; raw and aggregated numbers are in the CSV files next to this report.", ""]
     (out / "report.md").write_text("\n".join(lines), encoding="utf-8")
     return failures.empty
 

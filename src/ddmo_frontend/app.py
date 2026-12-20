@@ -7,11 +7,11 @@ from collections import OrderedDict
 from datetime import datetime, timezone
 from typing import Callable
 
+import dash_ag_grid as dag
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
-from dash import Dash, Input, Output, State, callback, dash_table, dcc, html
-from dash.dash_table.Format import Format, Scheme, Trim
+from dash import Dash, Input, Output, State, callback, dcc, html
 from scipy.linalg import LinAlgError
 
 from ddmo import save_model
@@ -26,7 +26,6 @@ _FONT = "system-ui, -apple-system, Segoe UI, Roboto, sans-serif"
 _TRAIN_COLOR = "#6366f1"
 _TEST_COLOR = "#f97316"
 _IDEAL_COLOR = "#94a3b8"
-_NUMBER_FORMAT = Format(precision=4, scheme=Scheme.decimal_or_exponent, trim=Trim.yes)
 # Fitted models from recent training runs, kept server-side so they can be exported
 # without refitting. Keyed by a per-run id held in the browser (``run-id`` store).
 _MAX_CACHED_RUNS = 8
@@ -148,43 +147,35 @@ def _empty_state() -> html.Div:
     )
 
 
-def _table_style() -> dict:
-    return {
-        "style_as_list_view": True,
-        "style_table": {"overflowX": "auto", "borderRadius": "10px", "border": "1px solid var(--border)"},
-        "style_cell": {
-            "fontFamily": _FONT,
-            "fontSize": "13px",
-            "padding": "10px 14px",
-            "borderBottom": "1px solid var(--border)",
-            "backgroundColor": "var(--surface)",
-            "color": "var(--text)",
-            "textAlign": "right",
-            "whiteSpace": "nowrap",
+def _grid(id_, sortable=False) -> dag.AgGrid:
+    return dag.AgGrid(
+        id=id_,
+        rowData=[],
+        columnDefs=[],
+        defaultColDef={"sortable": sortable, "resizable": False, "minWidth": 140},
+        columnSize="sizeToFit",
+        dashGridOptions={
+            "domLayout": "autoHeight",
+            "suppressMovableColumns": True,
+            "rowClassRules": {"ddmo-rank-first": "params.data && params.data.Rank === 1"},
         },
-        "style_cell_conditional": [
-            {"if": {"column_id": c}, "textAlign": "left", "fontWeight": 600} for c in ("Rank", "Model", "Metric")
-        ],
-        "style_header": {
-            "backgroundColor": "var(--surface-muted)",
-            "color": "var(--text-muted)",
-            "fontWeight": 700,
-            "fontSize": "11.5px",
-            "textTransform": "uppercase",
-            "letterSpacing": "0.04em",
-            "borderBottom": "1px solid var(--border)",
-        },
-        "style_data_conditional": [
-            {"if": {"row_index": "odd"}, "backgroundColor": "var(--table-stripe)"},
-            {"if": {"filter_query": "{Rank} = 1"}, "backgroundColor": "var(--accent-soft)", "color": "var(--accent-strong)", "fontWeight": 600},
-            {"if": {"state": "active"}, "backgroundColor": "var(--accent-hover)", "border": "1px solid var(--accent)"},
-        ],
-    }
+        className="ddmo-grid",
+        style={"width": "100%"},
+    )
 
 
 def _columns(names, text_columns=("Model", "Metric")) -> list[dict]:
     return [
-        {"name": c, "id": c} if c in text_columns else {"name": c, "id": c, "type": "numeric", "format": _NUMBER_FORMAT}
+        {"headerName": c, "field": c, "cellClass": "ddmo-grid-label"}
+        if c in text_columns or c == "Rank"
+        else {
+            "headerName": c,
+            "field": c,
+            "cellClass": "ddmo-grid-number",
+            "valueFormatter": {
+                "function": "params.value == '-' || params.value == null ? params.value : d3.format('.4~g')(params.value)"
+            },
+        }
         for c in names
     ]
 
@@ -451,11 +442,12 @@ def _sidebar() -> html.Aside:
                         dcc.Dropdown(
                             id="rf-max-features",
                             options=[
+                                {"label": "80% of features (rounded down)", "value": 0.8},
                                 {"label": "Square root", "value": "sqrt"},
                                 {"label": "Log2", "value": "log2"},
                                 {"label": "All features", "value": "all"},
                             ],
-                            value="sqrt",
+                            value=0.8,
                             clearable=False,
                             className="dropdown",
                         ),
@@ -583,7 +575,7 @@ def _layout(asset_url: Callable[[str], str]) -> html.Div:
             _card(
                 "Model leaderboard",
                 "Every selected model, ranked with the chosen strategy. The top model is highlighted.",
-                [dash_table.DataTable(id="ranking-table", sort_action="native", **_table_style())],
+                [_grid("ranking-table", sortable=True)],
             ),
             html.Div(
                 [
@@ -597,7 +589,7 @@ def _layout(asset_url: Callable[[str], str]) -> html.Div:
                     _card(
                         "Best model metrics",
                         "Train vs test fit quality for the top-ranked model.",
-                        [dash_table.DataTable(id="metrics-table", **_table_style())],
+                        [_grid("metrics-table")],
                     ),
                     _graph("comparison-graph", "Model comparison will appear here"),
                 ],
@@ -725,13 +717,13 @@ def create_app() -> Dash:
 
     @callback(
         Output("model-summary", "children"),
-        Output("ranking-table", "data"),
-        Output("ranking-table", "columns"),
+        Output("ranking-table", "rowData"),
+        Output("ranking-table", "columnDefs"),
         Output("fit-graph", "figure"),
         Output("residual-graph", "figure"),
         Output("comparison-graph", "figure"),
-        Output("metrics-table", "data"),
-        Output("metrics-table", "columns"),
+        Output("metrics-table", "rowData"),
+        Output("metrics-table", "columnDefs"),
         Output("run-id", "data"),
         Output("export-model", "options"),
         Output("export-model", "value"),

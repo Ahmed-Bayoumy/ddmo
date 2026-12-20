@@ -11,14 +11,14 @@ from .models import (
     KrigingSurrogate,
     LinearSurrogate,
     MixtureOfExperts,
-    RBFSurrogate,
     RandomForest,
+    RBFSurrogate,
     WeightedEnsemble,
 )
 from .persistence import ModelBundle, load_model, save_model
 
 # Keep in sync with [project].version in pyproject.toml (checked by tests/test_version.py).
-__version__ = "2609.0"
+__version__ = "2612.0"
 __all__ = [
     "LS",
     "MOE",

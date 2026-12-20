@@ -190,8 +190,10 @@ $$
 
 The regression forest trains each tree on a bootstrap sample by default. At each
 node it draws a subset of features and chooses the split that minimizes the sum
-of squared errors in the two children. A leaf predicts the mean of its training
-targets, and the forest averages its trees. Tree predictions are piecewise
+of squared errors in the two children. If the sampled features cannot be split,
+it searches further features. A zero-gain split is allowed when it can separate
+samples, so later splits can capture interactions. A leaf predicts the mean of
+its training targets, and the forest averages its trees. Tree predictions are piecewise
 constant, so they do not supply gradients or extrapolate trends outside the
 training data.
 

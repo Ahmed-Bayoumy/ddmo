@@ -72,6 +72,7 @@ $$
 
 The forest accepts `rf_n_estimators`, `rf_max_depth`, `rf_min_samples_split`,
 `rf_min_samples_leaf`, `rf_max_features` and `rf_bootstrap`; `random_state` seeds it.
+`rf_max_features` defaults to `0.8`; use `"sqrt"` for the previous setting.
 An empty or invalid `ensemble_members` selection is rejected.
 
 The `kriging_n_restarts` and `cv_folds` parameters default to 5; the dashboard's Fast mode

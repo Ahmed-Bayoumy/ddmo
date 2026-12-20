@@ -1,6 +1,6 @@
 # Benchmark Problems And Setup
 
-This page describes the empirical benchmark behind the claims in {doc}`benchmark_results`: the seven engineering problems and their datasets, the surrogate configurations, the sampling and scoring protocol, and the acceptance criteria. Everything here can be reproduced with the scripts in `BM/`.
+This page describes the benchmark in {doc}`benchmark_results`: the seven engineering problems and their datasets, the surrogate configurations, the sampling and scoring protocol, and the acceptance criteria.
 
 :::{note}
 The benchmark tests the package's central premise: **a few hundred samples of an expensive, deterministic engineering model are enough to train a surrogate that reproduces it accurately on unseen inputs, and a single interface makes it cheap to find which surrogate family suits a problem.**
@@ -151,9 +151,21 @@ Each output is fitted by its own single-output surrogate (51 surrogates per mode
 | `LS` | Full quadratic basis (degree 2, with interactions), ridge $\lambda_2 = 10^{-6}$ | none |
 | `RBF` | Cubic kernel $\phi(r) = r^3$ with a linear polynomial tail | none (the cubic kernel has no shape parameter) |
 | `Kriging` | Gaussian correlation ($p = 2$), nugget $10^{-10}$, anisotropic $\theta \in [10^{-3}, 10^{2}]^d$ | maximum likelihood with L-BFGS-B, one initial start and no random restarts |
-| `Ensemble` | `WeightedEnsemble` of the three models above | inverse-MSE weights from 3-fold cross-validation |
+| `RandomForest` | 50 bootstrap trees, unlimited depth, minimum leaf size 1, $\max(1,\lfloor 0.8d\rfloor)$ candidate features per split | none |
+| `Ensemble` | `WeightedEnsemble` of LS, RBF and Kriging | inverse-MSE weights from 3-fold cross-validation |
+| `Ensemble+RF` | `WeightedEnsemble` of LS, RBF, Kriging and RandomForest, with the same settings as the standalone models | inverse-MSE weights from 3-fold cross-validation |
 
-All four use the package's default input standardization. Nothing is tuned per dataset. The three ensemble folds and zero Kriging restarts match the dashboard's Fast mode, but this benchmark uses a cubic RBF rather than the dashboard's default Gaussian RBF. It also measures individual fits rather than the complete dashboard training workflow.
+LS, RBF and Kriging use the package's default input standardization; the forest
+does not standardize inputs. Nothing is tuned per dataset. The three ensemble
+folds and zero Kriging restarts match the dashboard's Fast mode, but this
+benchmark uses a cubic RBF rather than the dashboard's default Gaussian RBF.
+`Ensemble` uses the dashboard's default member selection; `Ensemble+RF` is an
+additional, user-configurable selection. The benchmark measures individual fits
+rather than the complete dashboard training workflow or its fit reuse.
+
+The forest samples 80% of features, rounded down with a minimum of one, and
+tries additional features if the sampled features cannot be split. Zero-gain
+splits are allowed so later splits can capture interactions.
 
 ## Protocol
 
@@ -184,7 +196,7 @@ Training sets are **nested random subsamples** of the fixed training split. For 
     \For{$n \in \mathcal{N}, \; j = 1, \dots, q, \; m \in \mathcal{M}$} \Comment{independent jobs, run in parallel}
         \State $I \gets \{\pi^{(s)}_1, \dots, \pi^{(s)}_n\}$
         \State $t \gets g_j\bigl(Y_{\mathrm{tr}}[I, j]\bigr), \quad z \gets (t - \bar{t}) / \operatorname{sd}(t)$ \Comment{$g_j = \log$ or identity}
-        \State $\widehat{f} \gets \mathcal{A}_m\bigl(X_{\mathrm{tr}}[I],\, z\bigr)$ \Comment{seed $s$ also drives CV folds and any optional Kriging restarts}
+        \State $\widehat{f} \gets \mathcal{A}_m\bigl(X_{\mathrm{tr}}[I],\, z\bigr)$ \Comment{seed $s$ also drives CV folds, forest sampling, and optional Kriging restarts}
         \State $\widehat{t}_{\mathrm{te}} \gets \bar{t} + \operatorname{sd}(t)\, \widehat{f}(X_{\mathrm{te}})$
         \State score $\widehat{t}_{\mathrm{te}}$ against $g_j\bigl(Y_{\mathrm{te}}[:, j]\bigr)$ (log-fitted outputs) or $g_j^{-1}(\widehat{t}_{\mathrm{te}})$ against $Y_{\mathrm{te}}[:, j]$
     \EndFor
@@ -219,20 +231,20 @@ A model passes a dataset only if **every** output of that dataset passes. Multi-
 
 ### Execution
 
-The reported run has 51 outputs across 7 datasets × 4 models × 5 seeds × 4 sizes = **4080 fits**. Every fit is an independent job in a `ProcessPoolExecutor` with 8 workers. Each worker uses one BLAS thread, and the most expensive jobs are scheduled first. None of the 4080 fits failed.
+The reported results cover 51 outputs across 7 datasets × 6 configurations × 5 seeds × 4 sizes = **6120 fits**. The 4080 LS, RBF, Kriging and Ensemble fits come from the earlier six-configuration run; the 2040 RandomForest and Ensemble+RF fits were rerun after improvements to the forest. The batches use the same datasets, seeds and training sizes. Every fit is an independent job in a `ProcessPoolExecutor` with 8 workers. Each worker uses one BLAS thread, and the most expensive jobs are scheduled first. None of the selected 6120 fits failed.
 
-The run took 316 seconds of wall time on a 12th Gen Intel Core i9-12900KS. Times depend on the machine, concurrent workload and numerical libraries. The script's default sizes are 50/100/200, so $n = 400$ is opt-in.
+The original six-configuration run took 652 seconds; the two-configuration forest rerun took 1413 seconds on the same machine, a 12th Gen Intel Core i9-12900KS. The batches had different concurrent workloads, so their times are not directly comparable. Times depend on the machine, concurrent workload and numerical libraries. The script's default sizes are 50/100/200, so $n = 400$ is opt-in.
 
-## Reproducing the results
+## Running the benchmark
 
 ```bash
 pip install -e ".[bench]"
 
-# the reported configuration; the default is two random Kriging restarts
-python BM/benchmark.py --train-sizes 50 100 200 400 --kriging-restarts 0 --workers 8 --out BM/results/fast
+# same protocol with the current models; the default is two random Kriging restarts
+python BM/benchmark.py --train-sizes 50 100 200 400 --kriging-restarts 0 --workers 8 --no-plots --out BM/results/current
 
-# rebuild every figure on the results page
-python BM/make_doc_figures.py --results BM/results/fast
+# build figures from the new run
+python BM/make_doc_figures.py --results BM/results/current
 ```
 
-`BM/benchmark.py` writes `raw_results.csv` (one row per fit), `summary.csv` (mean, s.d., median and quartiles over seeds), `criteria.csv` (per-output pass/fail) and `report.md` to the selected output directory. The command above keeps the Fast results in `BM/results/fast/` separately from the default output directory.
+`BM/benchmark.py` writes `raw_results.csv` (one row per fit), `summary.csv` (mean, s.d., median and quartiles over seeds), `criteria.csv` (per-output pass/fail) and `report.md` to the selected output directory. This command reruns all six configurations in one batch; its timings will differ from the combined batches reported here.

@@ -1,8 +1,9 @@
-"""Showcase run for the README: tuned surrogates on the NACA 4-digit airfoil dataset.
+"""Showcase run for the README on the NACA 4-digit airfoil dataset.
 
-Trains LS, RBF, Kriging and the weighted ensemble with configurations picked by a
-quick sweep on this dataset (5 seeds x 5 training sizes x 5 outputs, in parallel),
-then renders a light and a dark hero figure for the README:
+Trains LS, RBF, Kriging, random forest and two weighted ensembles (5 seeds x 5
+training sizes x 5 outputs, in parallel). The LS, RBF and Kriging configurations
+were picked by a quick sweep on this dataset; random forest uses its defaults.
+The script renders a light and a dark hero figure for the README:
 
 1. predicted vs. true lift-to-drag ratio on unseen airfoils,
 2. test error against the number of training samples,
@@ -29,7 +30,7 @@ import benchmark as bm
 import numpy as np
 import pandas as pd
 
-from ddmo import LS, RBF, Kriging, WeightedEnsemble
+from ddmo import LS, RBF, Kriging, RandomForest, WeightedEnsemble
 
 HERE = Path(__file__).resolve().parent
 DATASET = "aero_naca4_airfoil_panel"
@@ -40,15 +41,20 @@ TIME_N = 200
 
 
 def build(name: str, seed: int):
-    """Configurations chosen by a sweep on this dataset (best median test R² per family)."""
+    """Airfoil showcase configurations; the forest uses its default settings."""
     if name == "LS":
         return LS(degree=3, ridge=1e-6)
     if name == "RBF":
         return RBF(kernel="multiquadric", gamma="auto")
     if name == "Kriging":
         return Kriging(p=1.9, n_restarts=2, random_state=seed)
-    if name == "Ensemble":
-        return WeightedEnsemble(experts=[build("LS", seed), build("RBF", seed), build("Kriging", seed)],
+    if name == "RandomForest":
+        return RandomForest(random_state=seed)
+    if name in ("Ensemble", "Ensemble+RF"):
+        members = ("LS", "RBF", "Kriging")
+        if name == "Ensemble+RF":
+            members += ("RandomForest",)
+        return WeightedEnsemble(experts=[build(member, seed) for member in members],
                                 weights="cv", n_folds=3, random_state=seed)
     raise ValueError(name)
 
@@ -100,12 +106,14 @@ def run(out_csv: Path, parity_csv: Path, workers: int) -> None:
 THEMES = {
     "light": {
         "ink": "#0b0b0b", "ink2": "#52514e", "muted": "#6f6d68", "grid": "#e1e0d9", "axis": "#c3c2b7",
-        "series": {"LS": "#2a78d6", "RBF": "#eb6834", "Kriging": "#1baf7a", "Ensemble": "#eda100"},
+        "series": {"LS": "#2a78d6", "RBF": "#eb6834", "Kriging": "#1baf7a", "RandomForest": "#9563c6",
+                   "Ensemble": "#eda100", "Ensemble+RF": "#c54d76"},
         "ring": "#ffffff",
     },
     "dark": {
         "ink": "#ffffff", "ink2": "#c3c2b7", "muted": "#a3a197", "grid": "#2c2c2a", "axis": "#4a4a46",
-        "series": {"LS": "#3987e5", "RBF": "#d95926", "Kriging": "#199e70", "Ensemble": "#c98500"},
+        "series": {"LS": "#3987e5", "RBF": "#d95926", "Kriging": "#199e70", "RandomForest": "#ba8de8",
+                   "Ensemble": "#c98500", "Ensemble+RF": "#ef83a6"},
         "ring": "#0d1117",
     },
 }
@@ -127,8 +135,8 @@ def render(results: pd.DataFrame, parity: pd.DataFrame, theme_name: str, out: Pa
         "ytick.color": th["axis"], "xtick.labelcolor": th["ink2"], "ytick.labelcolor": th["ink2"],
         "text.color": th["ink"], "axes.facecolor": "none", "figure.facecolor": "none",
     })
-    models = list(bm.MODELS)
-    fig, axes = plt.subplots(1, 3, figsize=(15, 4.6), gridspec_kw={"width_ratios": [1, 1.25, 1.1]},
+    models = [model for model in bm.MODELS if model in set(results["model"])]
+    fig, axes = plt.subplots(1, 3, figsize=(15, 5.2), gridspec_kw={"width_ratios": [1, 1.25, 1.1]},
                              constrained_layout=True)
 
     # (1) Parity: predicted vs. true L/D on unseen airfoils.
@@ -160,19 +168,17 @@ def render(results: pd.DataFrame, parity: pd.DataFrame, theme_name: str, out: Pa
         ax.fill_between(stats.index, stats["min"], stats["max"], color=c, alpha=0.16, lw=0)
         ax.plot(stats.index, stats["median"], color=c, lw=2.2, marker=bm.MODEL_MARKERS[model], ms=6.5,
                 markeredgecolor=th["ring"], markeredgewidth=1.4)
+        if model == "RandomForest" and 400 in stats.index:
+            ax.annotate(f"{stats.loc[400, 'median']:.3f}", (400, stats.loc[400, "median"]),
+                        xytext=(-5, 8), textcoords="offset points", ha="right", color=c, fontsize=9)
     ax.set_xscale("log", base=2)
     ax.set_yscale("log")
     ax.set_xticks(SIZES, [str(n) for n in SIZES])
     ax.minorticks_off()
     ax.set_xlim(SIZES[0] / 1.2, SIZES[-1] * 1.2)
     ax.set_xlabel("training samples (panel-method runs)")
-    ax.set_ylabel("test error, NRMSE (median over outputs)")
+    ax.set_ylabel("test error, NRMSE (log scale; median over outputs)")
     ax.set_title("Learns from a few hundred samples", loc="left")
-    handles = [Line2D([], [], color=th["series"][m], marker=bm.MODEL_MARKERS[m], lw=2.2, ms=6.5,
-                      markeredgecolor=th["ring"], label=m) for m in models]
-    handles.append(Patch(facecolor=th["ink2"], alpha=0.25, label="range over 5 seeds"))
-    ax.legend(handles=handles, loc="upper right", frameon=False, fontsize=9, labelcolor=th["ink2"])
-
     # (3) Fit time vs. accuracy at n = TIME_N.
     ax = axes[2]
     at_n = results[results["n_train"] == TIME_N]
@@ -182,18 +188,22 @@ def render(results: pd.DataFrame, parity: pd.DataFrame, theme_name: str, out: Pa
         c = th["series"][model]
         ax.scatter(t[model], acc[model], s=120, color=c, marker=bm.MODEL_MARKERS[model], edgecolor=th["ring"],
                    linewidth=1.5, zorder=3)
-        label = f"{model}  {t[model] * 1e3:.0f} ms" if t[model] < 1 else f"{model}  {t[model]:.1f} s"
-        # Kriging and Ensemble sit close together: label one on each side.
-        dx, ha = (-12, "right") if model == "Kriging" else (12, "left")
-        ax.annotate(label, xy=(t[model], acc[model]), xytext=(dx, 0), textcoords="offset points", ha=ha,
-                    va="center", fontsize=9, color=th["ink2"], fontweight="bold")
     ax.set_xscale("log")
     span = acc.max() - acc.min()
-    ax.set_ylim(acc.min() - 1.6 * span - 0.002, acc.max() + 0.6 * span + 0.001)
-    ax.set_xlim(t.min() / 6, t.max() * 30)
+    ax.set_ylim(acc.min() - 0.12 * span - 0.01, acc.max() + 0.12 * span + 0.01)
+    ax.set_xlim(t.min() / 2, t.max() * 2)
     ax.set_xlabel(f"fit time per output at n = {TIME_N} (s, log scale)")
     ax.set_ylabel("mean test R² over 5 outputs")
-    ax.set_title("Milliseconds to seconds to train", loc="left")
+    ax.set_title("Fit time vs. accuracy", loc="left")
+
+    handles = []
+    for model in models:
+        elapsed = f"{t[model] * 1e3:.0f} ms" if t[model] < 1 else f"{t[model]:.1f} s"
+        handles.append(Line2D([], [], color=th["series"][model], marker=bm.MODEL_MARKERS[model], lw=2.2, ms=6.5,
+                              markeredgecolor=th["ring"], label=f"{model} ({elapsed})"))
+    handles.append(Patch(facecolor=th["ink2"], alpha=0.25, label="range over 5 seeds"))
+    fig.legend(handles=handles, loc="outside lower center", ncol=4, frameon=False, fontsize=9,
+               labelcolor=th["ink2"], title=f"Median fit time at n = {TIME_N}", title_fontsize=9)
 
     fig.suptitle(
         "NACA 4-digit airfoils · 6 inputs (camber, thickness, α, Mach, Re) → CL, CD, CM, L/D, Cp,min · "

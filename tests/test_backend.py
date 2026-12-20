@@ -3,7 +3,7 @@ import pytest
 
 pytest.importorskip("pandas")
 
-from ddmo import Kriging, LS, RandomForest
+from ddmo import LS, Kriging, RandomForest
 from ddmo_backend import service
 
 
@@ -64,6 +64,7 @@ def test_backend_training_controls_preserve_standard_defaults():
     assert fast.n_folds == 3
     assert fast.experts[2].n_restarts == 0
     assert service.build_model("kriging", {"kriging_n_restarts": 0}).n_restarts == 0
+    assert service.build_model("rf", {}).max_features == 0.8
 
 
 def test_selected_ensemble_members_share_settings_and_fits(monkeypatch):
@@ -119,6 +120,7 @@ def test_invalid_ensemble_members_are_rejected(members):
 
 def test_dashboard_theme_is_persistent_and_independent_of_training():
     pytest.importorskip("dash")
+    pytest.importorskip("dash_ag_grid")
     pytest.importorskip("plotly")
     from ddmo_frontend import app as frontend
 
@@ -179,7 +181,7 @@ def _dashboard_training_values():
         "rf-max-depth": 3,
         "rf-min-split": 2,
         "rf-min-leaf": 1,
-        "rf-max-features": "sqrt",
+        "rf-max-features": 0.8,
         "rf-bootstrap": ["bootstrap"],
         "ensemble-members": ["ls", "rbf", "kriging"],
         "w-test-rmse": 0.3,
@@ -213,6 +215,7 @@ def _post_dashboard_training(app, client, values):
 @pytest.mark.parametrize("mode, folds, restarts", [("fast", 3, 0), ("standard", 5, 5)])
 def test_dashboard_training_mode(mode, folds, restarts):
     pytest.importorskip("dash")
+    pytest.importorskip("dash_ag_grid")
     pytest.importorskip("plotly")
     from ddmo_frontend import app as frontend
 
@@ -220,18 +223,17 @@ def test_dashboard_training_mode(mode, folds, restarts):
     client = app.server.test_client()
     assert client.get("/").status_code == 200
     components = [client.get("/_dash-layout").get_json()]
+    defaults = {}
     while components:
         component = components.pop()
         if isinstance(component, dict):
             props = component.get("props", {})
-            if props.get("id") == "training-mode":
-                assert props["value"] == "fast"
-                break
+            if props.get("id") in ("training-mode", "rf-max-features"):
+                defaults[props["id"]] = props["value"]
             components.extend(component.values())
         elif isinstance(component, list):
             components.extend(component)
-    else:
-        pytest.fail("Training mode control is missing from the dashboard layout")
+    assert defaults == {"training-mode": "fast", "rf-max-features": 0.8}
     values = _dashboard_training_values()
     values["training-mode"] = mode
     response = _post_dashboard_training(app, client, values)
@@ -244,6 +246,7 @@ def test_dashboard_training_mode(mode, folds, restarts):
 
 def test_dashboard_trains_selected_ensemble_members_and_reports_invalid_selection():
     pytest.importorskip("dash")
+    pytest.importorskip("dash_ag_grid")
     pytest.importorskip("plotly")
     from ddmo_frontend import app as frontend
 
@@ -257,9 +260,51 @@ def test_dashboard_trains_selected_ensemble_members_and_reports_invalid_selectio
     run_id = response.get_json()["response"]["run-id"]["data"]
     forest, ls = frontend._RUNS[run_id]["ensemble"]["model"].experts
     assert isinstance(forest, RandomForest) and forest.n_estimators == 4 and forest.max_depth == 3
+    assert forest.max_features == 0.8
     assert isinstance(ls, LS) and ls.lasso == 0.25
 
     values["ensemble-members"] = []
     response = _post_dashboard_training(app, client, values)
     assert response.status_code == 200
     assert "Select at least one ensemble member" in str(response.get_json())
+
+
+def test_dashboard_grids_show_and_clear_training_results():
+    pytest.importorskip("dash")
+    pytest.importorskip("dash_ag_grid")
+    pytest.importorskip("plotly")
+    from ddmo_frontend import app as frontend
+
+    app = frontend.create_app()
+    client = app.server.test_client()
+    components = [client.get("/_dash-layout").get_json()]
+    grids = {}
+    while components:
+        component = components.pop()
+        if isinstance(component, dict):
+            props = component.get("props", {})
+            if props.get("id") in ("ranking-table", "metrics-table"):
+                grids[props["id"]] = component
+            components.extend(component.values())
+        elif isinstance(component, list):
+            components.extend(component)
+    assert set(grids) == {"ranking-table", "metrics-table"}
+    assert all(grid["type"] == "AgGrid" for grid in grids.values())
+    assert grids["ranking-table"]["props"]["defaultColDef"]["sortable"] is True
+    assert grids["metrics-table"]["props"]["defaultColDef"]["sortable"] is False
+
+    values = _dashboard_training_values()
+    response = _post_dashboard_training(app, client, values)
+    assert response.status_code == 200
+    result = response.get_json()["response"]
+    ranking = result["ranking-table"]
+    assert ranking["rowData"][0]["Rank"] == 1
+    assert isinstance(ranking["rowData"][0]["Test RMSE"], float)
+    assert {col["field"] for col in ranking["columnDefs"]} == set(ranking["rowData"][0])
+    assert [row["Metric"] for row in result["metrics-table"]["rowData"]][:2] == ["R2", "Predicted R2"]
+
+    values["model-keys"] = []
+    response = _post_dashboard_training(app, client, values)
+    result = response.get_json()["response"]
+    assert result["ranking-table"] == {"rowData": [], "columnDefs": []}
+    assert result["metrics-table"] == {"rowData": [], "columnDefs": []}

@@ -13,15 +13,38 @@ The models share a `fit(X, y)`, `predict(X)` and `score(X, y)` interface.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/figures/readme/showcase_dark.png">
-  <img alt="DDMO surrogates on NACA 4-digit airfoils: Kriging trained on 100 panel-method runs predicts the lift-to-drag ratio of 271 unseen airfoils with R² = 0.999; test error falls about 20-fold from 25 to 400 training samples; LS and RBF train in milliseconds, Kriging and the ensemble in seconds." src="docs/figures/readme/showcase_light.png">
+  <img alt="DDMO airfoil showcase: prediction accuracy, learning curves and fit times for six model configurations." src="docs/figures/readme/showcase_light.png">
 </picture>
 
-For the NACA airfoil benchmark shown above, Kriging trained on 100 panel-method runs
-predicts lift-to-drag ratio on 271 held-out designs with R² = 0.999. The full
-[benchmark results](https://ahmed-bayoumy.github.io/ddmo/benchmark_results.html)
-cover seven engineering problems and 4080 fits.
+The full [benchmark results](https://ahmed-bayoumy.github.io/ddmo/benchmark_results.html)
+cover seven engineering problems, 51 outputs and 6120 fits. At 400 training
+samples, outputs meeting all three accuracy criteria were:
 
-<sub>Figure: <code>python BM/showcase.py</code> (5 seeds, tuned settings per model; fit times measured with 24 fits in parallel).</sub>
+| Configuration | Outputs passing (of 51) | Median fit and scoring time |
+|---|---:|---:|
+| Kriging | 33 | 2.56 s |
+| Ensemble | 33 | 4.18 s |
+| Ensemble + Random Forest | 32 | 13.29 s |
+| RBF | 27 | 0.016 s |
+| LS | 20 | 0.001 s |
+| Random Forest | 17 | 6.47 s |
+
+Pass counts use each output's median over five seeds. Times are medians across
+outputs and seeds under eight-worker workloads, not dashboard timings. The forest
+configurations were measured in a separate batch, so times are not directly
+comparable. The ensemble combines LS, RBF and Kriging; the second adds Random Forest.
+
+<sub>This separate airfoil showcase uses tuned LS, RBF and Kriging settings and
+the current Random Forest; both ensembles use three-fold CV. Forest-containing
+configurations were measured in a separate batch, so times are not directly comparable.</sub>
+
+The error plot uses a logarithmic scale: the Random Forest value at 400 samples is
+about 0.035 NRMSE. A matched scikit-learn comparison is in the
+[benchmark results](https://ahmed-bayoumy.github.io/ddmo/benchmark_results.html).
+
+A separate holdout check uses Brooks, Pope and Marcolini's
+[*Airfoil Self-Noise* dataset](https://doi.org/10.24432/C5VW2C) (1989),
+licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
 | Model | Class | Use |
 |---|---|---|
@@ -69,6 +92,9 @@ print("R^2 on training data:", model.score(X, y))
 `X` is always a 2-D array of shape `(n_samples, n_features)`; `y` is 1-D (a single output).
 Inputs are standardized internally using the training data (`normalize=True` by default),
 and NaN or infinite values are rejected.
+
+For examples using a fitted surrogate with OMADS and DMDO, see the
+[integration tutorial](https://ahmed-bayoumy.github.io/ddmo/tutorials.html#tutorial-6-use-a-surrogate-with-omads-and-dmdo).
 
 ## Models
 
@@ -175,7 +201,9 @@ prediction = model.predict(X_new)
 
 The forest averages regression trees trained on bootstrap samples. `max_features`
 controls the candidate features per split (`"sqrt"`, `"log2"`, `None`, a count or a
-fraction). `min_samples_split`, `min_samples_leaf`, `max_depth` and `bootstrap`
+fraction). The default is `0.8` (80%, rounded down, with at least one feature);
+select `"sqrt"` to use the previous feature-sampling setting.
+`min_samples_split`, `min_samples_leaf`, `max_depth` and `bootstrap`
 control tree growth and sampling. Predictions are piecewise constant, do not
 extrapolate trends beyond the training range, and do not provide gradients.
 
@@ -302,6 +330,7 @@ The Python API keeps its existing defaults.
 
 Use the **Theme** control in the header to switch between light and dark modes. The
 choice is saved in your browser and does not restart training or clear results.
+For a step-by-step example, see the [dashboard tutorial](docs/tutorials.md#dashboard-quick-tutorial).
 
 ## Saving and loading models
 
@@ -326,7 +355,8 @@ when the file was saved with a different DDMO version.
 
 ## Benchmarking
 
-`BM/benchmark.py` benchmarks every model on the seven engineering datasets in
+`BM/benchmark.py` benchmarks every model and both the default and forest-inclusive
+ensembles on the seven engineering datasets in
 [`BM/datasets`](BM/datasets/README.md). Each fit uses a random training subsample (one per seed)
 at several training-set sizes, and is scored on the fixed test split. All fits
 run in parallel, one process per core.
@@ -335,7 +365,8 @@ run in parallel, one process per core.
 pip install -e ".[bench]"
 python BM/benchmark.py            # 5 seeds x sizes 50/100/200, all cores
 python BM/benchmark.py --quick    # smoke test, about a minute
-python BM/benchmark.py --train-sizes 50 100 200 400 --kriging-restarts 0 --out BM/results/fast
+python BM/benchmark.py --train-sizes 50 100 200 400 --kriging-restarts 0 --workers 8 --no-plots --out BM/results/current
+python BM/make_doc_figures.py --results BM/results/current
 python BM/benchmark.py --help     # datasets, models, seeds, sizes, restarts, thresholds
 ```
 

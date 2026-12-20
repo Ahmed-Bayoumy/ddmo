@@ -20,7 +20,7 @@ def test_fast_kriging_restarts_reach_standalone_and_ensemble_workers(monkeypatch
     data_dir = Path(__file__).resolve().parents[1] / "BM" / "datasets"
     benchmark._init_worker(str(data_dir), ["heat_pin_fin"], "model", 0)
 
-    for model in ("Kriging", "Ensemble"):
+    for model in ("Kriging", "RandomForest", "Ensemble", "Ensemble+RF"):
         result = benchmark.run_task(("heat_pin_fin", model, 0, 50, 0))
         assert result["error"] == ""
 
@@ -30,3 +30,15 @@ def test_benchmark_restart_argument():
     assert benchmark.parse_args(["--kriging-restarts", "0"]).kriging_restarts == 0
     with pytest.raises(SystemExit):
         benchmark.parse_args(["--kriging-restarts", "-1"])
+
+
+def test_random_forest_and_configurable_ensemble_benchmark():
+    forest = benchmark.build_model("RandomForest", seed=7, kriging_restarts=0)
+    extended = benchmark.build_model("Ensemble+RF", seed=7, kriging_restarts=0)
+    assert forest.n_estimators == 50 and forest.random_state == 7
+    assert [type(expert) for expert in extended.experts] == [
+        benchmark.LS, benchmark.RBF, benchmark.Kriging, benchmark.RandomForest
+    ]
+    assert extended.experts[-1].random_state == forest.random_state
+    assert extended.experts[2].n_restarts == 0
+    assert len(benchmark.build_model("Ensemble", seed=7).experts) == 3

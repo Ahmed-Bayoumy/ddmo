@@ -23,8 +23,9 @@ class RandomForest(BaseSurrogateModel):
 
     ``max_features`` selects the number of candidate features at each split:
     ``"sqrt"``, ``"log2"``, ``None`` (all), an integer count, or a fraction
-    in ``(0, 1]``. Predictions average the leaf means of all trees. Trees
-    produce piecewise-constant predictions and do not provide gradients.
+    in ``(0, 1]``. The default is ``0.8``. Additional features are tried if the
+    sampled features cannot be split. Predictions average the leaf means of all
+    trees. Trees produce piecewise-constant predictions and do not provide gradients.
     """
 
     def __init__(
@@ -34,7 +35,7 @@ class RandomForest(BaseSurrogateModel):
         max_depth: int | None = None,
         min_samples_split: int = 2,
         min_samples_leaf: int = 1,
-        max_features: str | int | float | None = "sqrt",
+        max_features: str | int | float | None = 0.8,  # noqa: PYI041 - counts and fractions differ
         bootstrap: bool = True,
         random_state: int | None = 0,
         name: str = "random_forest",
@@ -71,13 +72,12 @@ class RandomForest(BaseSurrogateModel):
         elif isinstance(value, Integral) and not isinstance(value, bool):
             if 1 <= value <= n_features:
                 return int(value)
-        elif isinstance(value, Real) and not isinstance(value, bool):
-            if np.isfinite(value) and 0 < value <= 1:
-                return max(1, int(value * n_features))
+        elif isinstance(value, Real) and not isinstance(value, bool) and np.isfinite(value) and 0 < value <= 1:
+            return max(1, int(value * n_features))
         raise ValueError("max_features must be 'sqrt', 'log2', None, a valid feature count, or a fraction in (0, 1].")
 
     def _best_split(self, X, y, indices, features, min_leaf):
-        best_gain = 0.0
+        best_gain = -1.0  # A zero-gain split can expose an interaction later.
         best_feature, best_threshold = -1, 0.0
         n = len(indices)
         centered = y[indices] - y[indices].mean()
@@ -109,7 +109,7 @@ class RandomForest(BaseSurrogateModel):
         max_depth = None if self.max_depth is None else self._integer(self.max_depth, "max_depth", 1)
         n_features = self._feature_count(X.shape[1])
         if not isinstance(self.bootstrap, bool):
-            raise ValueError("bootstrap must be a boolean.")
+            raise ValueError("bootstrap must be a boolean.")  # noqa: TRY004 - consistent parameter validation
 
         rng = np.random.default_rng(self.random_state)
         self.trees_ = []
@@ -121,8 +121,16 @@ class RandomForest(BaseSurrogateModel):
                 node, indices, depth = stack.pop()
                 if (max_depth is not None and depth >= max_depth) or len(indices) < max(min_split, 2 * min_leaf):
                     continue
+                if np.all(y[indices] == y[indices[0]]):
+                    continue
                 features = rng.choice(X.shape[1], size=n_features, replace=False)
                 feature, threshold = self._best_split(X, y, indices, features, min_leaf)
+                if feature < 0 and n_features < X.shape[1]:
+                    remaining = np.setdiff1d(np.arange(X.shape[1]), features, assume_unique=True)
+                    for candidate in rng.permutation(remaining):
+                        feature, threshold = self._best_split(X, y, indices, [candidate], min_leaf)
+                        if feature >= 0:
+                            break
                 if feature < 0:
                     continue
                 mask = X[indices, feature] <= threshold

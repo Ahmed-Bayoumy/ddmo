@@ -104,6 +104,7 @@ Upload a CSV file, choose the input and target columns, and select models to com
 Any fitted model can be exported for later use.
 In **Weighted ensemble**, select the members to combine. Each member uses its
 settings from the model panels, even when it is not selected as a standalone model.
+For a complete example, see the {ref}`dashboard quick tutorial <dashboard-quick-tutorial>`.
 
 ## Persisting a trained model
 

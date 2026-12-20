@@ -4,7 +4,16 @@ import pickle
 import numpy as np
 import pytest
 
-from ddmo import LS, RBF, Kriging, ModelBundle, RandomForest, WeightedEnsemble, load_model, save_model
+from ddmo import (
+    LS,
+    RBF,
+    Kriging,
+    ModelBundle,
+    RandomForest,
+    WeightedEnsemble,
+    load_model,
+    save_model,
+)
 
 
 @pytest.fixture

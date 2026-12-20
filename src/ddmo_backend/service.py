@@ -104,7 +104,7 @@ def build_model(model_key: str, params: dict) -> BaseSurrogateModel:
             n_restarts=int(params.get("kriging_n_restarts", 5)),
         )
     if model_key == "rf":
-        max_features = params.get("rf_max_features", "sqrt")
+        max_features = params.get("rf_max_features", 0.8)
         return RandomForest(
             n_estimators=params.get("rf_n_estimators", 50),
             max_depth=params.get("rf_max_depth"),

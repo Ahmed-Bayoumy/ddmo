@@ -11,8 +11,8 @@ from ddmo.models import (
     Kriging,
     KrigingSurrogate,
     LinearSurrogate,
-    RBFSurrogate,
     RandomForest,
+    RBFSurrogate,
     WeightedEnsemble,
 )
 
@@ -278,6 +278,7 @@ def test_random_forest_learns_splits_and_constant_leaves():
     np.testing.assert_array_equal(model.predict([[-1], [2], [3], [10]]), [0, 0, 4, 4])
     constant = RandomForest(n_estimators=3).fit(X, np.full(6, 2.5))
     np.testing.assert_array_equal(constant.predict(X), np.full(6, 2.5))
+    assert all(tree.feature == -1 for tree in constant.trees_)
     with pytest.raises(NotImplementedError, match="gradients"):
         model.predict_gradient(X)
 
@@ -311,6 +312,27 @@ def test_random_forest_handles_duplicate_and_adjacent_values():
     X = np.array([lower, lower, upper, upper])[:, None]
     model = RandomForest(n_estimators=1, bootstrap=False, max_features=None).fit(X, [0, 0, 1, 1])
     np.testing.assert_array_equal(model.predict(X), [0, 0, 1, 1])
+
+
+def test_random_forest_learns_interactions_with_zero_gain_first_split():
+    X = np.array([[0, 0], [0, 1], [1, 0], [1, 1]], dtype=float)
+    y = np.array([0, 1, 1, 0], dtype=float)
+    model = RandomForest(n_estimators=1, bootstrap=False, max_features=None).fit(X, y)
+    np.testing.assert_array_equal(model.predict(X), y)
+
+
+def test_random_forest_searches_past_unsplittable_sampled_features():
+    X = np.column_stack([np.arange(12.0), np.zeros((12, 8))])
+    model = RandomForest(n_estimators=1, bootstrap=False, max_features=1, random_state=0).fit(X, X[:, 0])
+    np.testing.assert_array_equal(model.predict(X), X[:, 0])
+
+
+def test_random_forest_default_accuracy_on_sparse_signal():
+    rng = np.random.default_rng(2026)
+    X = rng.uniform(-1, 1, (240, 6))
+    y = np.sin(2.5 * X[:, 0]) + 0.35 * X[:, 1]
+    model = RandomForest(n_estimators=30, random_state=4).fit(X[:180], y[:180])
+    assert model.score(X[180:], y[180:]) > 0.975
 
 
 @pytest.mark.parametrize("max_features", ["sqrt", "log2", None, 1, 0.5, 1.0])
