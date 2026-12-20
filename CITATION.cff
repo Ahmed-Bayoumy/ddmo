@@ -1,0 +1,13 @@
+cff-version: 1.2.0
+message: "If you use DDMO, please cite it using the metadata below."
+type: software
+title: "DDMO: Data-driven Models for Optimization"
+authors:
+  - family-names: Bayoumy
+    given-names: Ahmed
+    orcid: "https://orcid.org/0000-0002-4874-7838"
+version: "2612.0"
+date-released: "2026-12-20"
+doi: "10.5281/zenodo.25464629"
+license: GPL-3.0-or-later
+url: "https://github.com/Ahmed-Bayoumy/ddmo"
