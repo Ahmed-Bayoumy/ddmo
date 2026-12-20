@@ -62,44 +62,17 @@ myst_enable_extensions = [
     "html_image",
 ]
 
-html_theme = "furo"
+html_theme = "basic"
 html_title = f"DDMO {release}"
 html_short_title = "DDMO"
 html_static_path = ["_static"]
 html_css_files = [
     "custom.css",
 ]
+html_js_files = ["site.js"]
 html_favicon = "_static/favicon.png"
-html_theme_options = {
-    "sidebar_hide_name": False,
-    "light_logo": "logo-light.png",
-    "dark_logo": "logo-dark.png",
-    "navigation_with_keys": True,
-    "top_of_page_buttons": ["view"],
-    "light_css_variables": {
-        "color-brand-primary": "#3453bc",
-        "color-brand-content": "#3453bc",
-        "color-brand-visited": "#3453bc",
-        "color-api-name": "#0f172a",
-        "color-api-pre-name": "#3453bc",
-        "color-admonition-title--note": "#3453bc",
-        "color-admonition-title-background--note": "rgba(52, 83, 188, 0.1)",
-        "font-stack": "Inter, Segoe UI, system-ui, sans-serif",
-        "font-stack--monospace": "Consolas, monospace",
-        "font-stack--headings": "Inter, Segoe UI, system-ui, sans-serif",
-    },
-    "dark_css_variables": {
-        "color-brand-primary": "#a7bdff",
-        "color-brand-content": "#a7bdff",
-        "color-brand-visited": "#a7bdff",
-        "color-api-name": "#e2e8f0",
-        "color-api-pre-name": "#a7bdff",
-        "font-stack": "Inter, Segoe UI, system-ui, sans-serif",
-        "font-stack--monospace": "Consolas, monospace",
-        "font-stack--headings": "Inter, Segoe UI, system-ui, sans-serif",
-    },
-}
-
+html_show_sphinx = False
+mathjax_path = "https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"
 mathjax3_config = {
     "tex": {
         "inlineMath": [["$", "$"], ["\\(", "\\)"]],

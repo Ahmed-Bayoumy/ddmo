@@ -1,0 +1,56 @@
+{% extends "!layout.html" %}
+
+{% block header %}
+<header class="site-header">
+  <a class="site-brand" href="{{ pathto(root_doc) }}" aria-label="DDMO home">
+    <img class="brand-light" src="{{ pathto('_static/logo-light.png', 1) }}" alt="DDMO">
+    <img class="brand-dark" src="{{ pathto('_static/logo-dark.png', 1) }}" alt="">
+  </a>
+  <nav class="header-links" aria-label="Quick links">
+    <a href="{{ pathto('guide') }}">Guide</a>
+    <a href="{{ pathto('tutorials') }}">Tutorials</a>
+    <a href="{{ pathto('api') }}">API</a>
+    <a href="https://github.com/Ahmed-Bayoumy/ddmo">GitHub</a>
+  </nav>
+  <div class="header-actions">
+    <button class="theme-toggle" type="button" aria-label="Toggle color theme">Theme</button>
+    <button class="menu-toggle" type="button" aria-controls="site-navigation" aria-expanded="false">Menu</button>
+  </div>
+</header>
+{% endblock %}
+
+{% block relbar1 %}{% endblock %}
+{% block relbar2 %}{% endblock %}
+
+{% block content %}
+<div class="site-layout{% if pagename == 'index' %} site-layout-home{% endif %}">
+  <aside class="navigation" id="site-navigation" aria-label="Documentation navigation">
+    <form class="site-search" action="{{ pathto('search') }}" method="get" role="search">
+      <label class="sr-only" for="site-search-input">Search documentation</label>
+      <input id="site-search-input" type="search" name="q" placeholder="Search documentation">
+      <button type="submit">Search</button>
+    </form>
+    <nav>{{ toctree(maxdepth=2, collapse=True, includehidden=True) }}</nav>
+  </aside>
+  <main class="content" id="main-content" role="main">
+    {% block body %}{{ body }}{% endblock %}
+    <nav class="page-links" aria-label="Adjacent pages">
+      {% if prev %}<a href="{{ prev.link }}">&#8592; {{ prev.title }}</a>{% endif %}
+      {% if next %}<a href="{{ next.link }}">{{ next.title }} &#8594;</a>{% endif %}
+    </nav>
+  </main>
+  {% if toc and pagename != 'index' %}
+  <aside class="page-toc" aria-label="On this page">
+    <p>On this page</p>
+    {{ toc }}
+  </aside>
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block footer %}
+<footer class="site-footer">
+  {% if show_copyright %}<span>Copyright &#169; {{ copyright|e }}</span>{% endif %}
+  <a href="https://github.com/Ahmed-Bayoumy/ddmo">DDMO on GitHub</a>
+</footer>
+{% endblock %}
