@@ -69,7 +69,7 @@ HERE = Path(__file__).resolve().parent
 if importlib.util.find_spec("ddmo") is None:  # running from a source checkout without installing
     sys.path.insert(0, str(HERE.parent / "src"))
 
-from ddmo import LS, RBF, Kriging, WeightedEnsemble
+from ddmo import LS, RBF, Kriging, RandomForest, WeightedEnsemble
 
 # ---------------------------------------------------------------------------
 # Configuration
@@ -86,21 +86,27 @@ DATASETS: dict[str, dict] = {
     "heat_counterflow_hx_entu": {"n_inputs": 7, "log_inputs": ("m_hot_kg_s", "m_cold_kg_s", "UA_W_K")},
 }
 
-MODELS = ("LS", "RBF", "Kriging", "Ensemble")
+MODELS = ("LS", "RBF", "Kriging", "RandomForest", "Ensemble", "Ensemble+RF")
 # Rough relative cost per fit, used only to schedule expensive jobs first.
-_MODEL_COST = {"LS": 0.01, "RBF": 0.1, "Kriging": 1.0, "Ensemble": 2.5}
+_MODEL_COST = {"LS": 0.01, "RBF": 0.1, "Kriging": 1.0, "RandomForest": 0.5,
+               "Ensemble": 2.5, "Ensemble+RF": 3.0}
 
 
-def build_model(name: str, seed: int):
+def build_model(name: str, seed: int, kriging_restarts: int = 2):
     """Benchmark configuration of each surrogate (edit here to benchmark other settings)."""
     if name == "LS":
         return LS(degree=2, ridge=1e-6)
     if name == "RBF":
         return RBF(kernel="cubic")
     if name == "Kriging":
-        return Kriging(n_restarts=2, random_state=seed)
-    if name == "Ensemble":
-        experts = [build_model("LS", seed), build_model("RBF", seed), build_model("Kriging", seed)]
+        return Kriging(n_restarts=kriging_restarts, random_state=seed)
+    if name == "RandomForest":
+        return RandomForest(random_state=seed)
+    if name in ("Ensemble", "Ensemble+RF"):
+        members = ("LS", "RBF", "Kriging")
+        if name == "Ensemble+RF":
+            members += ("RandomForest",)
+        experts = [build_model(model, seed, kriging_restarts) for model in members]
         return WeightedEnsemble(experts=experts, weights="cv", n_folds=3, random_state=seed)
     raise ValueError(f"Unknown model {name!r}")
 
@@ -155,11 +161,14 @@ def load_dataset(name: str, data_dir: Path) -> Dataset:
 
 _WORKER_DATA: dict[str, Dataset] = {}
 _WORKER_OPTIONS: dict[str, str] = {"score_space": "model"}
+_WORKER_KRIGING_RESTARTS = 2
 
 
-def _init_worker(data_dir: str, names: list[str], score_space: str) -> None:
+def _init_worker(data_dir: str, names: list[str], score_space: str, kriging_restarts: int) -> None:
+    global _WORKER_KRIGING_RESTARTS
     warnings.simplefilter("ignore")
     _WORKER_OPTIONS["score_space"] = score_space
+    _WORKER_KRIGING_RESTARTS = kriging_restarts
     for name in names:
         _WORKER_DATA[name] = load_dataset(name, Path(data_dir))
 
@@ -201,7 +210,7 @@ def run_task(task: tuple[str, str, int, int, int]) -> dict:
 
     start = time.perf_counter()
     try:
-        model = build_model(model_name, seed).fit(ds.X_train[idx], (t - mu) / sd)
+        model = build_model(model_name, seed, _WORKER_KRIGING_RESTARTS).fit(ds.X_train[idx], (t - mu) / sd)
         pred = model.predict(ds.X_test) * sd + mu
         if not np.all(np.isfinite(pred)):
             raise FloatingPointError("non-finite predictions")
@@ -235,7 +244,9 @@ def run_benchmark(datasets: dict[str, Dataset], args, data_dir: Path) -> pd.Data
     print(f"Running {len(tasks)} fits on {args.workers} worker processes ...", flush=True)
     rows, start = [], time.perf_counter()
     with ProcessPoolExecutor(
-        max_workers=args.workers, initializer=_init_worker, initargs=(str(data_dir), list(datasets), args.score_space)
+        max_workers=args.workers,
+        initializer=_init_worker,
+        initargs=(str(data_dir), list(datasets), args.score_space, args.kriging_restarts),
     ) as pool:
         futures = [pool.submit(run_task, t) for t in tasks]
         report_every = max(1, len(futures) // 20)
@@ -291,11 +302,11 @@ def evaluate_criteria(raw: pd.DataFrame, thresholds: dict[str, float]) -> pd.Dat
 # Plots
 # ---------------------------------------------------------------------------
 
-# Categorical slots 1-4 of the validated reference palette (fixed order: color follows
-# the model, never its rank). Two slots are below 3:1 contrast on the surface, so
-# every chart also carries a legend and a distinct marker per model.
-MODEL_COLORS = {"LS": "#2a78d6", "RBF": "#eb6834", "Kriging": "#1baf7a", "Ensemble": "#eda100"}
-MODEL_MARKERS = {"LS": "o", "RBF": "s", "Kriging": "^", "Ensemble": "D"}
+# Colors and markers follow the model, not its rank.
+MODEL_COLORS = {"LS": "#2a78d6", "RBF": "#eb6834", "Kriging": "#1baf7a", "RandomForest": "#9563c6",
+                "Ensemble": "#eda100", "Ensemble+RF": "#c54d76"}
+MODEL_MARKERS = {"LS": "o", "RBF": "s", "Kriging": "^", "RandomForest": "P",
+                 "Ensemble": "D", "Ensemble+RF": "X"}
 INK, INK_2, MUTED, GRID, AXIS, SURFACE = "#0b0b0b", "#52514e", "#898781", "#e1e0d9", "#c3c2b7", "#fcfcfb"
 SEQUENTIAL = ["#cde2fb", "#9ec5f4", "#6da7ec", "#3987e5", "#256abf", "#184f95", "#0d366b"]
 
@@ -410,7 +421,7 @@ def plot_learning_curves(raw, dataset, models, thresholds, out: Path, plt) -> No
         ax.set_title(f"{METRIC_LABELS[metric]} (mean over {n_outputs} outputs)", loc="left")
     fig.suptitle(f"{_pretty(dataset)} — learning curves over {n_seeds} seeds", x=0.01, ha="left",
                  fontweight="bold", color=INK)
-    fig.legend(handles=_model_handles(models) + _style_legend_handles(), loc="outside lower center", ncol=7)
+    fig.legend(handles=_model_handles(models) + _style_legend_handles(), loc="outside lower center", ncol=5)
     fig.savefig(out / f"learning_curves_{dataset}.png", dpi=150)
     plt.close(fig)
 
@@ -465,7 +476,7 @@ def plot_boxplots(raw, dataset, models, thresholds, out: Path, plt) -> None:
     ]
     fig.suptitle(f"{_pretty(dataset)} — test-set metrics at n = {n_max}, spread over seeds", x=0.01,
                  ha="left", fontweight="bold", color=INK)
-    fig.legend(handles=_model_handles(models) + extra, loc="outside lower center", ncol=6)
+    fig.legend(handles=_model_handles(models) + extra, loc="outside lower center", ncol=5)
     fig.savefig(out / f"boxplots_{dataset}.png", dpi=150)
     plt.close(fig)
 
@@ -520,7 +531,7 @@ def plot_overview(raw, models, thresholds, out: Path, plt) -> None:
         ax.set_visible(False)
     fig.suptitle("Test R² (mean over outputs) vs training samples — all datasets", x=0.01, ha="left",
                  fontweight="bold", color=INK)
-    fig.legend(handles=_model_handles(models) + _style_legend_handles(), loc="outside lower center", ncol=7)
+    fig.legend(handles=_model_handles(models) + _style_legend_handles(), loc="outside lower center", ncol=5)
     fig.savefig(out / "overview_r2.png", dpi=150)
     plt.close(fig)
 
@@ -553,6 +564,7 @@ def write_report(raw, criteria, args, thresholds, elapsed: float, out: Path) -> 
         "",
         f"- datasets: {raw['dataset'].nunique()}, models: {', '.join(args.models)}",
         f"- seeds: {list(args.seeds)}, training sizes: {sorted(raw['n_train'].unique().tolist())}",
+        f"- Kriging random restarts: {args.kriging_restarts}; ensemble CV folds: 3",
         (
             f"- fits: {len(raw)} ({int((raw['error'] != '').sum())} failed), wall time {elapsed:.0f} s on "
             f"{args.workers} workers"
@@ -590,7 +602,7 @@ def write_report(raw, criteria, args, thresholds, elapsed: float, out: Path) -> 
                 f"| {r['dataset']} | {r['model']} | {r['output']} | {r['r2']:.3f} | {r['nrmse']:.3f} | "
                 f"{r['nmax']:.3f} | {r['failed_fits']} |"
             )
-    lines += ["", "Plots are in `plots/`; raw and aggregated numbers in the CSV files next to this report.", ""]
+    lines += ["", "When generated, plots are in `plots/`; raw and aggregated numbers are in the CSV files next to this report.", ""]
     (out / "report.md").write_text("\n".join(lines), encoding="utf-8")
     return failures.empty
 
@@ -610,6 +622,8 @@ def parse_args(argv=None):
     parser.add_argument("--train-sizes", type=int, nargs="+", default=[50, 100, 200],
                         help="training-set sizes (adding 400 makes Kriging/Ensemble runs take hours)")
     parser.add_argument("--workers", type=int, default=os.cpu_count() or 1)
+    parser.add_argument("--kriging-restarts", type=int, default=2,
+                        help="number of random Kriging optimization restarts (default: 2)")
     parser.add_argument("--r2-min", type=float, default=0.90)
     parser.add_argument("--nrmse-max", type=float, default=0.10)
     parser.add_argument("--nmax-max", type=float, default=0.30)
@@ -619,6 +633,8 @@ def parse_args(argv=None):
     parser.add_argument("--no-plots", action="store_true")
     parser.add_argument("--strict", action="store_true", help="exit with status 1 if any criterion fails")
     args = parser.parse_args(argv)
+    if args.kriging_restarts < 0:
+        parser.error("--kriging-restarts must be non-negative")
     if args.quick:
         args.seeds, args.train_sizes = 3, [50, 100]
     args.seeds = list(range(args.seeds))

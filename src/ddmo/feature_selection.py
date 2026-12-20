@@ -1,8 +1,7 @@
-"""Utilities for detecting and dropping collinear or uninformative input features.
+"""Filter collinear and uninformative input features.
 
-All functions take the raw input matrix ``X`` of shape ``(n_samples, n_features)``
-and return indices of the features to keep, in their original order. Constant
-columns are always dropped.
+The selection functions return column indices in their original order. Constant
+columns are dropped.
 """
 
 from __future__ import annotations
@@ -93,7 +92,7 @@ def lasso_select(X: Any, y: Any, lasso: float | str = "auto", **ls_params: Any) 
 
 
 class CollinearityFilter:
-    """Reusable filter that learns which input columns to keep and applies it to new data.
+    """Fit a column filter and apply it to new data.
 
     ``method`` is ``"vif"`` (default threshold 10) or ``"correlation"`` (default
     threshold 0.95). After ``fit``: ``support_`` is a boolean mask over the input

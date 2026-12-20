@@ -12,7 +12,7 @@ def pairwise_distances(X1: np.ndarray, X2: np.ndarray) -> np.ndarray:
 
 
 def polynomial_terms(n_features: int, degree: int) -> list[tuple[int, ...]]:
-    """Exponent-free description of a full polynomial basis.
+    """List polynomial terms by their feature indices.
 
     Each term is a tuple of feature indices whose product forms the monomial,
     e.g. ``()`` is the constant, ``(0,)`` is ``x0`` and ``(0, 1)`` is ``x0*x1``.

@@ -1,11 +1,11 @@
 [project]
 name = "ddmo"
-version = "2609.0"
+version = "2612.0"
 description = "DDMO: Data-Driven Models for Optimization"
 readme = "README.md"
 requires-python = ">=3.9"
 authors = [{ name = "Ahmed H. Bayoumy", email = "ahmed.bayoumy@mail.mcgill.ca" }]
-license = { text = "GPL-3.0-or-later" }
+license = "GPL-3.0-or-later"
 dependencies = [
     "numpy>=1.24",
     "scipy>=1.10",
@@ -29,6 +29,7 @@ bench = [
 ]
 ui = [
     "dash>=2.18",
+    "dash-ag-grid>=35.3,<36",
     "pandas>=2.1",
     "plotly>=5.24",
 ]
@@ -37,7 +38,7 @@ ui = [
 ddmo-dashboard = "ddmo_frontend.app:main"
 
 [build-system]
-requires = ["setuptools>=68", "wheel"]
+requires = ["setuptools>=77.0.3", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools]
@@ -47,7 +48,7 @@ package-dir = {"" = "src"}
 where = ["src"]
 
 [tool.setuptools.package-data]
-ddmo_frontend = ["assets/*.css"]
+ddmo_frontend = ["assets/*.css", "assets/*.png"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -72,7 +72,7 @@ def plot_sample_efficiency(raw, per_size, models, thresholds, out, plt) -> None:
         ax.set_xlabel("training samples")
         ax.set_title(title, loc="left")
     axes[0].set_ylabel("outputs (of 51)")
-    fig.legend(handles=bm._model_handles(models), loc="outside lower center", ncol=4)
+    fig.legend(handles=bm._model_handles(models), loc="outside lower center", ncol=3)
     fig.savefig(out / "sample_efficiency.png", dpi=150)
     plt.close(fig)
 
@@ -80,26 +80,20 @@ def plot_sample_efficiency(raw, per_size, models, thresholds, out, plt) -> None:
 def plot_accuracy_vs_cost(raw, per_size, models, out, plt) -> None:
     time = raw.groupby(["model", "n_train"])["fit_time_s"].median()
     passed = per_size.groupby(["model", "n_train"])["pass"].sum()
-    # End-of-line labels; Kriging and Ensemble finish at nearly the same point, so split them.
-    label_offsets = {"LS": (-4, 10, "center"), "RBF": (8, 2, "left"), "Kriging": (-8, -14, "right"),
-                     "Ensemble": (8, 6, "left")}
     ns = sorted(raw["n_train"].unique())
     fig, ax = plt.subplots(figsize=(8.5, 4.8), constrained_layout=True)
     for model in models:
         t, p = time[model], passed[model]
         ax.plot(t.to_numpy(), p.reindex(t.index).to_numpy(), color=bm.MODEL_COLORS[model], lw=1.6,
                 marker=bm.MODEL_MARKERS[model], ms=7, markeredgecolor=bm.SURFACE, markeredgewidth=1.5)
-        dx, dy, ha = label_offsets.get(model, (8, 2, "left"))
-        ax.annotate(f"{model} (n = {t.index[-1]})", xy=(t.iloc[-1], p.iloc[-1]), xytext=(dx, dy),
-                    textcoords="offset points", ha=ha, fontsize=9, color=bm.INK_2, fontweight="bold")
     ax.annotate(f"points along each line: n = {', '.join(map(str, ns))} training samples",
                 xy=(0.01, 0.03), xycoords="axes fraction", fontsize=8, color=bm.INK_2)
     ax.set_xscale("log")
-    ax.set_xlabel("median fit time per output (s, single core, log scale)")
+    ax.set_xlabel("median fit and scoring time per output (s, log scale)")
     ax.set_ylabel("outputs passing all criteria (of 51)")
     ax.set_ylim(0, 51)
     ax.set_title("Accuracy vs. training cost — each point is one training-set size", loc="left")
-    fig.legend(handles=bm._model_handles(models), loc="outside lower center", ncol=4)
+    fig.legend(handles=bm._model_handles(models), loc="outside lower center", ncol=3)
     fig.savefig(out / "accuracy_vs_cost.png", dpi=150)
     plt.close(fig)
 
@@ -160,7 +154,7 @@ def plot_seed_variability(raw, models, out, plt) -> None:
     ax.set_xlabel("training samples")
     ax.set_ylabel("s.d. of test R² across seeds")
     ax.set_title("Sensitivity to the training sample (median over the 51 outputs)", loc="left")
-    fig.legend(handles=bm._model_handles(models), loc="outside lower center", ncol=4)
+    fig.legend(handles=bm._model_handles(models), loc="outside lower center", ncol=3)
     fig.savefig(out / "seed_variability.png", dpi=150)
     plt.close(fig)
 
@@ -175,7 +169,7 @@ def plot_r2_heatmap(criteria, models, thresholds, out, plt) -> None:
     passed = np.array([[bool(rows[(rows["dataset"] == d) & (rows["output"] == o) & (rows["model"] == m)]["pass"]
                              .iloc[0]) for m in models] for d, o in keys])
     cmap = LinearSegmentedColormap.from_list("ddmo_blue", bm.SEQUENTIAL)
-    fig, ax = plt.subplots(figsize=(8.2, 0.26 * len(keys) + 1.8), constrained_layout=True)
+    fig, ax = plt.subplots(figsize=(10.0, 0.26 * len(keys) + 1.8), constrained_layout=True)
     image = ax.imshow(np.clip(r2, 0, 1), cmap=cmap, vmin=0, vmax=1, aspect="auto")
     for i in range(len(keys)):
         for j in range(len(models)):
@@ -183,7 +177,7 @@ def plot_r2_heatmap(criteria, models, thresholds, out, plt) -> None:
             label = f"{r2[i, j]:.3f}" + (" ✓" if passed[i, j] else "")
             ax.text(j, i, label, ha="center", va="center", fontsize=7.5,
                     color=bm.SURFACE if dark else bm.INK, fontweight="bold" if passed[i, j] else "normal")
-    ax.set_xticks(range(len(models)), models)
+    ax.set_xticks(range(len(models)), models, rotation=35, ha="left", rotation_mode="anchor")
     ax.xaxis.tick_top()
     ax.set_yticks(range(len(keys)), [o for _, o in keys], fontsize=7.5)
     ax.grid(False)
@@ -207,7 +201,7 @@ def plot_r2_heatmap(criteria, models, thresholds, out, plt) -> None:
         f"✓ = passes all criteria (R² ≥ {thresholds['r2']:g}, NRMSE ≤ {thresholds['nrmse']:g}, "
         f"NMAX ≤ {thresholds['nmax']:g})",
         loc="left",
-        pad=22,
+        pad=55,
     )
     fig.savefig(out / "r2_heatmap.png", dpi=150)
     plt.close(fig)
@@ -223,7 +217,7 @@ def main(argv=None) -> None:
     args = parser.parse_args(argv)
     thresholds = {"r2": args.r2_min, "nrmse": args.nrmse_max, "nmax": args.nmax_max}
 
-    raw = pd.read_csv(args.results / "raw_results.csv", keep_default_na=False, na_values=[""])
+    raw = pd.read_csv(args.results / "raw_results.csv", keep_default_na=False, na_values=[""], dtype={"error": "string"})
     raw["error"] = raw["error"].fillna("")
     models = [m for m in bm.MODELS if m in set(raw["model"])]
     criteria = bm.evaluate_criteria(raw, thresholds)

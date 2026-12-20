@@ -1,8 +1,8 @@
 # User Guide
 
-## What `ddmo` solves
+## What DDMO solves
 
-Many optimization loops rely on expensive analyses such as CFD, FEM, or laboratory experiments. `ddmo` replaces repeated calls to the expensive function with a surrogate model fitted to sampled data:
+Many optimization loops rely on expensive analyses such as CFD, FEM, or laboratory experiments. DDMO replaces repeated calls to the expensive function with a surrogate model fitted to sampled data:
 
 $$
 f : \mathbb{R}^d \to \mathbb{R}, \qquad
@@ -64,7 +64,7 @@ grad = model.predict_gradient(np.array([[0.2, -0.4]]))
 
 ## Backend execution flow
 
-The dashboard backend orchestrates data loading, splitting, fitting, and ranking. At a high level, the workflow is:
+The dashboard backend loads and splits data, then fits and ranks the selected models:
 
 ```{algorithm}
 :name: alg-backend-workflow
@@ -100,7 +100,11 @@ The dashboard backend orchestrates data loading, splitting, fitting, and ranking
 ddmo-dashboard
 ```
 
-The dashboard allows you to upload CSV data, choose feature and target columns, compare multiple models, and export the best fitted model for downstream use.
+Upload a CSV file, choose the input and target columns, and select models to compare.
+Any fitted model can be exported for later use.
+In **Weighted ensemble**, select the members to combine. Each member uses its
+settings from the model panels, even when it is not selected as a standalone model.
+For a complete example, see the {ref}`dashboard quick tutorial <dashboard-quick-tutorial>`.
 
 ## Persisting a trained model
 
@@ -117,4 +121,5 @@ prediction = bundle.predict(X)
 - `LS`: smooth global trends, response surfaces, and sparse polynomial structure.
 - `RBF`: exact interpolation with fast fitting and flexible kernels.
 - `Kriging`: interpolation plus uncertainty estimation.
+- `RandomForest`: tree-based regression for nonlinear or discontinuous responses.
 - `WeightedEnsemble`: blended predictions when no single surrogate family dominates.

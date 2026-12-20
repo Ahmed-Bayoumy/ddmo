@@ -11,6 +11,7 @@ from ddmo.models import (
     Kriging,
     KrigingSurrogate,
     LinearSurrogate,
+    RandomForest,
     RBFSurrogate,
     WeightedEnsemble,
 )
@@ -251,6 +252,120 @@ def test_ensemble_weight_validation():
         MOE(experts=[LS(), LS()], weights=[1.0, -1.0]).fit(X, X[:, 0])
     with pytest.raises(ValueError, match="At least one"):
         MOE().fit(X, X[:, 0])
+
+
+def test_ensemble_handles_multiple_exact_fit_experts():
+    X = np.arange(6.0)[:, None]
+    model = MOE(experts=[LS(degree=0) for _ in range(4)], weights="cv", n_folds=3).fit(X, np.full(6, 7.0))
+    np.testing.assert_allclose(model.weights_, np.full(4, 0.25))
+    np.testing.assert_allclose(model.predict(X), np.full(6, 7.0))
+
+
+def test_ensemble_normalizes_large_explicit_weights():
+    X = np.arange(6.0)[:, None]
+    model = MOE(experts=[LS(degree=0), LS(degree=0)], weights=[1e308, 1e308]).fit(X, X[:, 0])
+    np.testing.assert_allclose(model.weights_, [0.5, 0.5])
+    np.testing.assert_allclose(model.predict(X), np.full(6, 2.5))
+
+
+# ---------------------------------------------------------------- random forest
+
+
+def test_random_forest_learns_splits_and_constant_leaves():
+    X = np.arange(6.0)[:, None]
+    y = np.array([0.0, 0.0, 0.0, 4.0, 4.0, 4.0])
+    model = RandomForest(n_estimators=1, bootstrap=False, max_features=None).fit(X, y)
+    np.testing.assert_array_equal(model.predict([[-1], [2], [3], [10]]), [0, 0, 4, 4])
+    constant = RandomForest(n_estimators=3).fit(X, np.full(6, 2.5))
+    np.testing.assert_array_equal(constant.predict(X), np.full(6, 2.5))
+    assert all(tree.feature == -1 for tree in constant.trees_)
+    with pytest.raises(NotImplementedError, match="gradients"):
+        model.predict_gradient(X)
+
+
+def test_random_forest_is_seeded_and_clones_are_independent():
+    rng = np.random.default_rng(42)
+    X = rng.uniform(-1, 1, size=(100, 3))
+    y = X[:, 0] ** 2 + X[:, 1]
+    params = {"n_estimators": 12, "min_samples_leaf": 2, "random_state": 3}
+    model = RandomForest(**params).fit(X, y)
+    predictions = model.predict(X)
+    np.testing.assert_array_equal(predictions, RandomForest(**params).fit(X, y).predict(X))
+    assert not np.array_equal(predictions, RandomForest(**{**params, "random_state": 4}).fit(X, y).predict(X))
+    clone = model._cv_clone().fit(X[:50], y[:50])
+    assert clone is not model
+    np.testing.assert_array_equal(model.predict(X), predictions)
+    assert model.score(X, y) > 0.9
+
+
+def test_random_forest_respects_depth_and_leaf_size():
+    X = np.arange(4.0)[:, None]
+    model = RandomForest(
+        n_estimators=1, bootstrap=False, max_features=None, max_depth=1, min_samples_leaf=2
+    ).fit(X, [0.0, 0.0, 9.0, 10.0])
+    np.testing.assert_array_equal(model.predict(X), [0.0, 0.0, 9.5, 9.5])
+
+
+def test_random_forest_handles_duplicate_and_adjacent_values():
+    lower = 1.0
+    upper = np.nextafter(lower, np.inf)
+    X = np.array([lower, lower, upper, upper])[:, None]
+    model = RandomForest(n_estimators=1, bootstrap=False, max_features=None).fit(X, [0, 0, 1, 1])
+    np.testing.assert_array_equal(model.predict(X), [0, 0, 1, 1])
+
+
+def test_random_forest_learns_interactions_with_zero_gain_first_split():
+    X = np.array([[0, 0], [0, 1], [1, 0], [1, 1]], dtype=float)
+    y = np.array([0, 1, 1, 0], dtype=float)
+    model = RandomForest(n_estimators=1, bootstrap=False, max_features=None).fit(X, y)
+    np.testing.assert_array_equal(model.predict(X), y)
+
+
+def test_random_forest_searches_past_unsplittable_sampled_features():
+    X = np.column_stack([np.arange(12.0), np.zeros((12, 8))])
+    model = RandomForest(n_estimators=1, bootstrap=False, max_features=1, random_state=0).fit(X, X[:, 0])
+    np.testing.assert_array_equal(model.predict(X), X[:, 0])
+
+
+def test_random_forest_default_accuracy_on_sparse_signal():
+    rng = np.random.default_rng(2026)
+    X = rng.uniform(-1, 1, (240, 6))
+    y = np.sin(2.5 * X[:, 0]) + 0.35 * X[:, 1]
+    model = RandomForest(n_estimators=30, random_state=4).fit(X[:180], y[:180])
+    assert model.score(X[180:], y[180:]) > 0.975
+
+
+@pytest.mark.parametrize("max_features", ["sqrt", "log2", None, 1, 0.5, 1.0])
+def test_random_forest_accepts_feature_selection_options(max_features):
+    X = np.arange(12.0).reshape(6, 2)
+    model = RandomForest(n_estimators=1, bootstrap=False, max_features=max_features).fit(X, X[:, 0])
+    np.testing.assert_array_equal(model.predict(X), X[:, 0])
+
+
+def test_ensemble_with_forest_does_not_provide_gradients():
+    X = np.arange(6.0)[:, None]
+    model = MOE(experts=[LS(), RandomForest(n_estimators=1)]).fit(X, X[:, 0])
+    with pytest.raises(NotImplementedError, match="gradients"):
+        model.predict_gradient(X)
+
+
+@pytest.mark.parametrize(
+    "params",
+    [
+        {"n_estimators": 0},
+        {"n_estimators": 1.5},
+        {"max_depth": 0},
+        {"min_samples_split": 1},
+        {"min_samples_leaf": 0},
+        {"max_features": 0},
+        {"max_features": 3},
+        {"max_features": "invalid"},
+        {"bootstrap": "yes"},
+    ],
+)
+def test_random_forest_rejects_invalid_parameters(params):
+    with pytest.raises(ValueError):
+        RandomForest(**params).fit([[0, 0], [1, 1]], [0, 1])
 
 
 # ---------------------------------------------------------------- gradients

@@ -21,6 +21,9 @@
 ```{automodule} ddmo.models.kriging
 ```
 
+```{automodule} ddmo.models.random_forest
+```
+
 ```{automodule} ddmo.models.moe
 ```
 

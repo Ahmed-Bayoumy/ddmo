@@ -1,6 +1,6 @@
 # Theory And Algorithms
 
-This section documents the mathematical definitions implemented by the backend and core package.
+The following definitions describe the models implemented in DDMO.
 
 ## Notation
 
@@ -186,6 +186,17 @@ $$
 \end{algorithm}
 ```
 
+## Random Forest
+
+The regression forest trains each tree on a bootstrap sample by default. At each
+node it draws a subset of features and chooses the split that minimizes the sum
+of squared errors in the two children. If the sampled features cannot be split,
+it searches further features. A zero-gain split is allowed when it can separate
+samples, so later splits can capture interactions. A leaf predicts the mean of
+its training targets, and the forest averages its trees. Tree predictions are piecewise
+constant, so they do not supply gradients or extrapolate trends outside the
+training data.
+
 ## Weighted Ensemble
 
 If experts $\widehat{f}_1, \dots, \widehat{f}_m$ are trained, the ensemble predictor is
@@ -205,6 +216,8 @@ $$
 $$
 
 where $\operatorname{MSE}_j$ is the cross-validated mean squared error of expert $j$ ({numref}`alg-ensemble-cv-weights`).
+Experts and their parameters are chosen by the user. An ensemble containing a
+random forest does not provide prediction gradients.
 
 ```{algorithm}
 :name: alg-ensemble-cv-weights

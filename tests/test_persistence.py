@@ -4,7 +4,16 @@ import pickle
 import numpy as np
 import pytest
 
-from ddmo import LS, RBF, Kriging, ModelBundle, WeightedEnsemble, load_model, save_model
+from ddmo import (
+    LS,
+    RBF,
+    Kriging,
+    ModelBundle,
+    RandomForest,
+    WeightedEnsemble,
+    load_model,
+    save_model,
+)
 
 
 @pytest.fixture
@@ -22,6 +31,8 @@ def data_2d():
         lambda: LS(degree=3, lasso=0.01),
         lambda: RBF(kernel="cubic"),
         lambda: Kriging(),
+        lambda: RandomForest(n_estimators=5, random_state=4),
+        lambda: WeightedEnsemble(experts=[LS(), RandomForest(n_estimators=5)], weights="cv"),
         lambda: WeightedEnsemble(experts=[LS(), RBF(), Kriging()], weights="cv"),
     ],
 )

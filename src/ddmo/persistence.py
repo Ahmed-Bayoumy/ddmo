@@ -1,8 +1,7 @@
 """Save fitted surrogate models to disk and load them back without retraining.
 
-Models are stored with :mod:`pickle` (the approach scikit-learn recommends for
-persisting estimators), wrapped in a small envelope that records the ddmo
-version, the input/output column names and any user metadata.
+Models are stored with :mod:`pickle`, along with the ddmo version,
+input/output column names and user metadata.
 
 .. warning::
     Loading a pickle file can execute arbitrary code. Only load model files
@@ -30,7 +29,7 @@ PathOrFile = Union[str, "os.PathLike[str]", IO[bytes]]
 
 @dataclass
 class ModelBundle:
-    """A fitted model together with the information needed to reuse it."""
+    """A fitted model and its metadata."""
 
     model: BaseSurrogateModel
     feature_names: list[str] | None = None
@@ -40,8 +39,7 @@ class ModelBundle:
     created_at: str | None = None
 
     def _select_features(self, X: Any) -> Any:
-        # Accept a DataFrame (or anything with named columns) and reorder it
-        # to match the training columns; plain arrays are passed through.
+        # Match named columns to their training order.
         if self.feature_names and hasattr(X, "columns"):
             missing = [c for c in self.feature_names if c not in X.columns]
             if missing:

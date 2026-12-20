@@ -1,45 +1,58 @@
-# ddmo
+# DDMO
 
 [![Linux](https://github.com/Ahmed-Bayoumy/ddmo/actions/workflows/lx-build-and-tests.yml/badge.svg?branch=DEV)](https://github.com/Ahmed-Bayoumy/ddmo/actions/workflows/lx-build-and-tests.yml)
 [![macOS](https://github.com/Ahmed-Bayoumy/ddmo/actions/workflows/macos-build-and-pytest.yml/badge.svg?branch=DEV)](https://github.com/Ahmed-Bayoumy/ddmo/actions/workflows/macos-build-and-pytest.yml)
 [![Windows](https://github.com/Ahmed-Bayoumy/ddmo/actions/workflows/win-build-and-pytest.yml/badge.svg?branch=DEV)](https://github.com/Ahmed-Bayoumy/ddmo/actions/workflows/win-build-and-pytest.yml)
 [![Docs build](https://github.com/Ahmed-Bayoumy/ddmo/actions/workflows/docs.yml/badge.svg?branch=DEV)](https://github.com/Ahmed-Bayoumy/ddmo/actions/workflows/docs.yml)
-[![Documentation](https://img.shields.io/badge/docs-github.io-0f766e?logo=readthedocs&logoColor=white)](https://ahmed-bayoumy.github.io/ddmo/)
+[![Documentation](https://img.shields.io/badge/docs-github.io-3453bc?logo=readthedocs&logoColor=white)](https://ahmed-bayoumy.github.io/ddmo/)
 
-📖 **Documentation:** <https://ahmed-bayoumy.github.io/ddmo/>
+Documentation: <https://ahmed-bayoumy.github.io/ddmo/>
 
-**Data-Driven Models for Optimization** — data-fit models built on NumPy and SciPy.
+Data-Driven Models for Optimization fits surrogate models to sampled data using NumPy and SciPy.
+The models share a `fit(X, y)`, `predict(X)` and `score(X, y)` interface.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/figures/readme/showcase_dark.png">
-  <img alt="ddmo surrogates on NACA 4-digit airfoils: Kriging trained on 100 panel-method runs predicts the lift-to-drag ratio of 271 unseen airfoils with R² = 0.999; test error falls about 20-fold from 25 to 400 training samples; LS and RBF train in milliseconds, Kriging and the ensemble in seconds." src="docs/figures/readme/showcase_light.png">
+  <img alt="DDMO airfoil showcase: prediction accuracy, learning curves and fit times for six model configurations." src="docs/figures/readme/showcase_light.png">
 </picture>
 
-**Swap an expensive simulation for a surrogate trained on a few hundred runs.** On a NACA 4-digit
-airfoil study (6 inputs: camber, thickness, angle of attack, Mach, Reynolds number):
+The full [benchmark results](https://ahmed-bayoumy.github.io/ddmo/benchmark_results.html)
+cover seven engineering problems, 51 outputs and 6120 fits. At 400 training
+samples, outputs meeting all three accuracy criteria were:
 
-- 🎯 **Accurate on unseen designs:** trained on only **100** panel-method runs, Kriging predicts the
-  lift-to-drag ratio of **271 unseen airfoils with R² = 0.999**.
-- 📉 **Sample-efficient:** median test error falls about **20×** from 25 to 400 training runs.
-  With 200 runs, every model reaches a median R² ≥ 0.9998 on lift, drag, moment and L/D.
-- ⚡ **Fast to train:** at 200 runs, a fit takes **2 ms** (LS), **0.1 s** (RBF) or **3.5–10 s**
-  (Kriging, ensemble) per output, with one interface for all four.
-- 🔬 **Benchmarked, not promised:** across seven engineering problems and 4080 fits, Kriging and the
-  ensemble meet strict accuracy criteria on 33 of 51 outputs. See the
-  [benchmark results](https://ahmed-bayoumy.github.io/ddmo/benchmark_results.html).
+| Configuration | Outputs passing (of 51) | Median fit and scoring time |
+|---|---:|---:|
+| Kriging | 33 | 2.56 s |
+| Ensemble | 33 | 4.18 s |
+| Ensemble + Random Forest | 32 | 13.29 s |
+| RBF | 27 | 0.016 s |
+| LS | 20 | 0.001 s |
+| Random Forest | 17 | 6.47 s |
 
-<sub>Figure: <code>python BM/showcase.py</code> (5 seeds, tuned settings per model; fit times measured with 24 fits in parallel).</sub>
+Pass counts use each output's median over five seeds. Times are medians across
+outputs and seeds under eight-worker workloads, not dashboard timings. The forest
+configurations were measured in a separate batch, so times are not directly
+comparable. The ensemble combines LS, RBF and Kriging; the second adds Random Forest.
 
-`ddmo` fits cheap approximations of expensive functions (simulations, experiments) from a
-set of samples, so an optimizer can query the surrogate instead of the true function.
-All models share one scikit-learn-style interface: `fit(X, y)`, `predict(X)`, `score(X, y)`.
+<sub>This separate airfoil showcase uses tuned LS, RBF and Kriging settings and
+the current Random Forest; both ensembles use three-fold CV. Forest-containing
+configurations were measured in a separate batch, so times are not directly comparable.</sub>
 
-| Model | Class | Use it when |
+The error plot uses a logarithmic scale: the Random Forest value at 400 samples is
+about 0.035 NRMSE. A matched scikit-learn comparison is in the
+[benchmark results](https://ahmed-bayoumy.github.io/ddmo/benchmark_results.html).
+
+A separate holdout check uses Brooks, Pope and Marcolini's
+[*Airfoil Self-Noise* dataset](https://doi.org/10.24432/C5VW2C) (1989),
+licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+
+| Model | Class | Use |
 |---|---|---|
-| Polynomial least squares | `LS` | You want a smooth global trend or a response surface (degree 1–3), the data is noisy, or you want lasso to pick out the important inputs. |
-| Radial basis functions | `RBF` | You want an interpolant that passes through every sample and is fast to fit. |
-| Kriging (Gaussian process) | `Kriging` | You also need an uncertainty estimate, e.g. for expected improvement. |
-| Weighted ensemble | `WeightedEnsemble` | You want to average several models, optionally weighted by cross-validation error. |
+| Polynomial least squares | `LS` | Polynomial response surfaces with optional ridge or lasso regularization. |
+| Radial basis functions | `RBF` | Interpolation or smoothing with a choice of radial kernels. |
+| Kriging | `Kriging` | Interpolation with an uncertainty estimate. |
+| Random forest | `RandomForest` | Tree-based regression for nonlinear or discontinuous responses. |
+| Weighted ensemble | `WeightedEnsemble` | Combine models using fixed or cross-validated weights. |
 
 ## Installation
 
@@ -79,6 +92,9 @@ print("R^2 on training data:", model.score(X, y))
 `X` is always a 2-D array of shape `(n_samples, n_features)`; `y` is 1-D (a single output).
 Inputs are standardized internally using the training data (`normalize=True` by default),
 and NaN or infinite values are rejected.
+
+For examples using a fitted surrogate with OMADS and DMDO, see the
+[integration tutorial](https://ahmed-bayoumy.github.io/ddmo/tutorials.html#tutorial-6-use-a-surrogate-with-omads-and-dmdo).
 
 ## Models
 
@@ -174,12 +190,32 @@ Correlation: `R(x, x') = exp(−Σₖ θₖ |xₖ − x'ₖ|^p)`.
 training points and grows away from them. Fitted values include `beta_` (the constant mean)
 and `sigma2_` (the process variance).
 
+### `RandomForest` — tree-based regression
+
+```python
+from ddmo import RandomForest
+
+model = RandomForest(n_estimators=50, max_depth=12, min_samples_leaf=2, random_state=0).fit(X, y)
+prediction = model.predict(X_new)
+```
+
+The forest averages regression trees trained on bootstrap samples. `max_features`
+controls the candidate features per split (`"sqrt"`, `"log2"`, `None`, a count or a
+fraction). The default is `0.8` (80%, rounded down, with at least one feature);
+select `"sqrt"` to use the previous feature-sampling setting.
+`min_samples_split`, `min_samples_leaf`, `max_depth` and `bootstrap`
+control tree growth and sampling. Predictions are piecewise constant, do not
+extrapolate trends beyond the training range, and do not provide gradients.
+
 ### `WeightedEnsemble` — model averaging
 
 ```python
-from ddmo import LS, RBF, WeightedEnsemble
+from ddmo import LS, RandomForest, WeightedEnsemble
 
-ens = WeightedEnsemble(experts=[LS(degree=2), RBF(kernel="cubic")], weights="cv").fit(X, y)
+ens = WeightedEnsemble(
+    experts=[LS(degree=2, lasso=0.1), RandomForest(n_estimators=50, max_depth=12)],
+    weights="cv",
+).fit(X, y)
 ens.weights_   # normalized weights
 ens.cv_mse_    # cross-validation MSE of each expert (weights="cv" only)
 ```
@@ -263,7 +299,7 @@ metrics.r2(y_true, y_pred)
 
 ## Plotly dashboard (frontend)
 
-The repository now keeps frontend and backend app code in separate modules:
+The dashboard code is split into two modules:
 
 - `src/ddmo_backend`: data loading, model construction, train/test split, and metric evaluation.
 - `src/ddmo_frontend`: Dash + Plotly UI for interactive model training and diagnostics.
@@ -279,18 +315,28 @@ In the dashboard, you can:
 
 - upload CSV data,
 - choose target and feature columns,
-- select a model (`LS`, `RBF`, `Kriging`, or `Weighted Ensemble`),
+- select models (`LS`, `RBF`, `Kriging`, `Random Forest`, or `Weighted Ensemble`),
 - tune model hyperparameters,
+- choose ensemble members, which share the settings of the corresponding standalone models,
 - train/evaluate with a train-test split,
 - inspect predicted-vs-actual and residual plots,
 - review model quality metrics (`R²`, `RMSE`, `MSE`) in a table,
 - download any trained model as a `.pkl` file ("Export trained model").
 
+The dashboard defaults to **Fast** training: three-fold cross-validation and no random
+Kriging restarts. Select **Standard** for five folds and five random restarts. Training
+times, fitted models, ensemble weights and validation scores can differ between modes.
+The Python API keeps its existing defaults.
+
+Use the **Theme** control in the header to switch between light and dark modes. The
+choice is saved in your browser and does not restart training or clear results.
+For a step-by-step example, see the [dashboard tutorial](docs/tutorials.md#dashboard-quick-tutorial).
+
 ## Saving and loading models
 
 Fitted models can be saved and reused later without retraining. Files are written with
 `pickle`, the same approach scikit-learn uses for persisting estimators, and also record
-the feature names, target name, ddmo version and any metadata you pass.
+the feature names, target name, DDMO version and any metadata you pass.
 
 ```python
 from ddmo import Kriging, load_model, save_model
@@ -305,11 +351,12 @@ bundle.metadata                # e.g. hyperparameters and metrics for dashboard 
 ```
 
 Only load model files you trust: unpickling can run arbitrary code. `load_model` warns
-when the file was saved with a different ddmo version.
+when the file was saved with a different DDMO version.
 
 ## Benchmarking
 
-`BM/benchmark.py` benchmarks every model on the seven engineering datasets in
+`BM/benchmark.py` benchmarks every model and both the default and forest-inclusive
+ensembles on the seven engineering datasets in
 [`BM/datasets`](BM/datasets/README.md). Each fit uses a random training subsample (one per seed)
 at several training-set sizes, and is scored on the fixed test split. All fits
 run in parallel, one process per core.
@@ -318,8 +365,9 @@ run in parallel, one process per core.
 pip install -e ".[bench]"
 python BM/benchmark.py            # 5 seeds x sizes 50/100/200, all cores
 python BM/benchmark.py --quick    # smoke test, about a minute
-python BM/benchmark.py --train-sizes 50 100 200 400   # adds n=400: about 2 h on 24 cores
-python BM/benchmark.py --help     # datasets, models, seeds, sizes, thresholds, --strict
+python BM/benchmark.py --train-sizes 50 100 200 400 --kriging-restarts 0 --workers 8 --no-plots --out BM/results/current
+python BM/make_doc_figures.py --results BM/results/current
+python BM/benchmark.py --help     # datasets, models, seeds, sizes, restarts, thresholds
 ```
 
 Each output passes when the median over seeds at the largest size meets
@@ -339,7 +387,8 @@ aliases of `LS`, `RBF`, `Kriging` and `WeightedEnsemble`. The RBF kernel names
 ## Limitations
 
 - Single-output models only.
-- Gradients are available for the prediction, but not for the Kriging standard error.
+- Random forest predictions and ensembles containing a random forest do not provide gradients;
+  gradients are also unavailable for the Kriging standard error.
 - Kriging and RBF build dense `n × n` matrices, so they suit up to a few thousand samples.
 
 ## License
