@@ -102,6 +102,8 @@ ddmo-dashboard
 
 Upload a CSV file, choose the input and target columns, and select models to compare.
 Any fitted model can be exported for later use.
+In **Weighted ensemble**, select the members to combine. Each member uses its
+settings from the model panels, even when it is not selected as a standalone model.
 
 ## Persisting a trained model
 
@@ -118,4 +120,5 @@ prediction = bundle.predict(X)
 - `LS`: smooth global trends, response surfaces, and sparse polynomial structure.
 - `RBF`: exact interpolation with fast fitting and flexible kernels.
 - `Kriging`: interpolation plus uncertainty estimation.
+- `RandomForest`: tree-based regression for nonlinear or discontinuous responses.
 - `WeightedEnsemble`: blended predictions when no single surrogate family dominates.

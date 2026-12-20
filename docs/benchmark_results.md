@@ -1,6 +1,6 @@
 # Benchmark Results And Discussion
 
-This page reports the benchmark described in {doc}`benchmark_setup`: 4080 fits of four surrogate models on 51 outputs of seven engineering problems, with 5 random training samples at each of 4 training-set sizes. Kriging uses no random restarts and the ensemble uses three folds, matching the dashboard's Fast training settings. The benchmark retains its cubic RBF and measures individual model fits, not the complete dashboard workflow. All numbers are medians over seeds on the fixed test split unless stated otherwise. Every figure is generated from `BM/results/fast/raw_results.csv` by `BM/make_doc_figures.py`.
+This page reports the benchmark described in {doc}`benchmark_setup`: 4080 fits of four surrogate models on 51 outputs of seven engineering problems, with 5 random training samples at each of 4 training-set sizes. It does not include the random forest. Kriging uses no random restarts and the ensemble uses three folds, matching the dashboard's Fast training settings. The benchmark retains its cubic RBF and measures individual model fits, not the complete dashboard workflow. All numbers are medians over seeds on the fixed test split unless stated otherwise. Every figure is generated from `BM/results/fast/raw_results.csv` by `BM/make_doc_figures.py`.
 
 ## Key findings
 

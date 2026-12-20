@@ -12,6 +12,7 @@ from .models import (
     LinearSurrogate,
     MixtureOfExperts,
     RBFSurrogate,
+    RandomForest,
     WeightedEnsemble,
 )
 from .persistence import ModelBundle, load_model, save_model
@@ -30,6 +31,7 @@ __all__ = [
     "MixtureOfExperts",
     "ModelBundle",
     "RBFSurrogate",
+    "RandomForest",
     "WeightedEnsemble",
     "__version__",
     "feature_selection",

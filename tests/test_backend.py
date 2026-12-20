@@ -3,7 +3,7 @@ import pytest
 
 pytest.importorskip("pandas")
 
-from ddmo import Kriging
+from ddmo import Kriging, LS, RandomForest
 from ddmo_backend import service
 
 
@@ -66,6 +66,57 @@ def test_backend_training_controls_preserve_standard_defaults():
     assert service.build_model("kriging", {"kriging_n_restarts": 0}).n_restarts == 0
 
 
+def test_selected_ensemble_members_share_settings_and_fits(monkeypatch):
+    class CountingForest(RandomForest):
+        fits = 0
+
+        def fit(self, X, y):
+            type(self).fits += 1
+            return super().fit(X, y)
+
+    monkeypatch.setattr(service, "RandomForest", CountingForest)
+    rng = np.random.default_rng(42)
+    X = rng.uniform(-1, 1, (42, 2))
+    y = X[:, 0] ** 2 + X[:, 1]
+    X_train, X_test, y_train, y_test = service.split_train_test(X, y, 0.25, 4)
+    params = {
+        "ensemble_members": ["rf", "ls"],
+        "rf_n_estimators": 4,
+        "rf_max_depth": 3,
+        "rf_min_samples_leaf": 2,
+        "ls_lasso": 0.2,
+        "cv_folds": 3,
+        "random_state": 4,
+    }
+    keys = ["ls", "ensemble", "rf"]
+    expected = {}
+    for key in keys:
+        result = service.evaluate_model(service.build_model(key, params), X_train, y_train, X_test, y_test)
+        result["predicted_r2_train"] = service._predicted_r2_train_cv(
+            key, params, X_train, y_train, n_folds=3, random_state=4
+        )
+        expected[key] = result
+
+    CountingForest.fits = 0
+    results = service.evaluate_models(keys, params, X_train, y_train, X_test, y_test)
+    assert CountingForest.fits == 16
+    actual = {result["model_key"]: result for result in results}
+    for key in keys:
+        for field in ("pred_train", "pred_test", "predicted_r2_train"):
+            np.testing.assert_allclose(actual[key][field], expected[key][field])
+    forest, ls = actual["ensemble"]["model"].experts
+    assert isinstance(forest, RandomForest)
+    assert forest.max_depth == 3 and forest.min_samples_leaf == 2
+    assert isinstance(ls, LS) and ls.lasso == 0.2
+    assert forest is not actual["rf"]["model"]
+
+
+@pytest.mark.parametrize("members", [[], ["ensemble"], ["rf", "rf"], "rf"])
+def test_invalid_ensemble_members_are_rejected(members):
+    with pytest.raises(ValueError, match="ensemble|Ensemble"):
+        service.build_model("ensemble", {"ensemble_members": members})
+
+
 def test_dashboard_theme_is_persistent_and_independent_of_training():
     pytest.importorskip("dash")
     pytest.importorskip("plotly")
@@ -103,40 +154,16 @@ def test_dashboard_theme_is_persistent_and_independent_of_training():
         assert response.mimetype == "image/png"
 
 
-@pytest.mark.parametrize("mode, folds, restarts", [("fast", 3, 0), ("standard", 5, 5)])
-def test_dashboard_training_mode(mode, folds, restarts):
-    pytest.importorskip("dash")
-    pytest.importorskip("plotly")
+def _dashboard_training_values():
     import pandas as pd
 
-    from ddmo_frontend import app as frontend
-
-    app = frontend.create_app()
-    client = app.server.test_client()
-    assert client.get("/").status_code == 200
-    layout = client.get("/_dash-layout").get_json()
-    components = [layout]
-    while components:
-        component = components.pop()
-        if isinstance(component, dict):
-            props = component.get("props", {})
-            if props.get("id") == "training-mode":
-                assert props["value"] == "fast"
-                break
-            components.extend(component.values())
-        elif isinstance(component, list):
-            components.extend(component)
-    else:
-        pytest.fail("Training mode control is missing from the dashboard layout")
-    callback_key = next(key for key in app.callback_map if "model-summary.children" in key)
-    callback = app.callback_map[callback_key]
     frame = pd.DataFrame({"x": np.arange(8.0), "y": np.arange(8.0) ** 2})
-    values = {
+    return {
         "dataset-store": frame.to_json(orient="split"),
         "target-column": "y",
         "feature-columns": ["x"],
         "model-keys": ["ls"],
-        "training-mode": mode,
+        "training-mode": "fast",
         "ranking-mode": "standard",
         "test-ratio": 0.25,
         "random-state": 0,
@@ -148,6 +175,13 @@ def test_dashboard_training_mode(mode, folds, restarts):
         "rbf-kernel": "gaussian",
         "kriging-p": 2,
         "kriging-nugget": 1e-10,
+        "rf-n-estimators": 4,
+        "rf-max-depth": 3,
+        "rf-min-split": 2,
+        "rf-min-leaf": 1,
+        "rf-max-features": "sqrt",
+        "rf-bootstrap": ["bootstrap"],
+        "ensemble-members": ["ls", "rbf", "kriging"],
         "w-test-rmse": 0.3,
         "w-test-mae": 0.15,
         "w-test-r2": 0.2,
@@ -156,7 +190,12 @@ def test_dashboard_training_mode(mode, folds, restarts):
         "w-pred-r2-train": 0.1,
         "w-gap-rmse": 0.05,
     }
-    response = client.post(
+
+
+def _post_dashboard_training(app, client, values):
+    callback_key = next(key for key in app.callback_map if "model-summary.children" in key)
+    callback = app.callback_map[callback_key]
+    return client.post(
         "/_dash-update-component",
         json={
             "output": callback_key,
@@ -169,8 +208,58 @@ def test_dashboard_training_mode(mode, folds, restarts):
             "changedPropIds": ["train-btn.n_clicks"],
         },
     )
+
+
+@pytest.mark.parametrize("mode, folds, restarts", [("fast", 3, 0), ("standard", 5, 5)])
+def test_dashboard_training_mode(mode, folds, restarts):
+    pytest.importorskip("dash")
+    pytest.importorskip("plotly")
+    from ddmo_frontend import app as frontend
+
+    app = frontend.create_app()
+    client = app.server.test_client()
+    assert client.get("/").status_code == 200
+    components = [client.get("/_dash-layout").get_json()]
+    while components:
+        component = components.pop()
+        if isinstance(component, dict):
+            props = component.get("props", {})
+            if props.get("id") == "training-mode":
+                assert props["value"] == "fast"
+                break
+            components.extend(component.values())
+        elif isinstance(component, list):
+            components.extend(component)
+    else:
+        pytest.fail("Training mode control is missing from the dashboard layout")
+    values = _dashboard_training_values()
+    values["training-mode"] = mode
+    response = _post_dashboard_training(app, client, values)
     assert response.status_code == 200
     run_id = response.get_json()["response"]["run-id"]["data"]
     params = frontend._RUNS[run_id]["ls"]["metadata"]["hyperparameters"]
     assert params["cv_folds"] == folds
     assert params["kriging_n_restarts"] == restarts
+
+
+def test_dashboard_trains_selected_ensemble_members_and_reports_invalid_selection():
+    pytest.importorskip("dash")
+    pytest.importorskip("plotly")
+    from ddmo_frontend import app as frontend
+
+    app = frontend.create_app()
+    client = app.server.test_client()
+    assert client.get("/").status_code == 200
+    values = _dashboard_training_values()
+    values.update({"model-keys": ["ensemble"], "ensemble-members": ["rf", "ls"], "ls-lasso": 0.25})
+    response = _post_dashboard_training(app, client, values)
+    assert response.status_code == 200
+    run_id = response.get_json()["response"]["run-id"]["data"]
+    forest, ls = frontend._RUNS[run_id]["ensemble"]["model"].experts
+    assert isinstance(forest, RandomForest) and forest.n_estimators == 4 and forest.max_depth == 3
+    assert isinstance(ls, LS) and ls.lasso == 0.25
+
+    values["ensemble-members"] = []
+    response = _post_dashboard_training(app, client, values)
+    assert response.status_code == 200
+    assert "Select at least one ensemble member" in str(response.get_json())

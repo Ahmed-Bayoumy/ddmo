@@ -325,6 +325,7 @@ def _guide() -> html.Details:
 
 def _sidebar() -> html.Aside:
     model_options = [{"label": label, "value": key} for key, label in _short_model_labels().items()]
+    ensemble_options = [option for option in model_options if option["value"] != "ensemble"]
     rbf_kernels = ["gaussian", "linear", "cubic", "multiquadric", "inverse_multiquadric", "thin_plate"]
 
     data_section = _section(
@@ -432,6 +433,59 @@ def _sidebar() -> html.Aside:
                     className="field-grid",
                 ),
                 tag="GP",
+            ),
+            _collapsible(
+                "Random forest",
+                [
+                    html.Div(
+                        [
+                            _field("Trees", _number("rf-n-estimators", 50)),
+                            _field("Max depth", _number("rf-max-depth", None), "Empty means unlimited."),
+                            _field("Min split samples", _number("rf-min-split", 2)),
+                            _field("Min leaf samples", _number("rf-min-leaf", 1)),
+                        ],
+                        className="field-grid",
+                    ),
+                    _field(
+                        "Features per split",
+                        dcc.Dropdown(
+                            id="rf-max-features",
+                            options=[
+                                {"label": "Square root", "value": "sqrt"},
+                                {"label": "Log2", "value": "log2"},
+                                {"label": "All features", "value": "all"},
+                            ],
+                            value="sqrt",
+                            clearable=False,
+                            className="dropdown",
+                        ),
+                    ),
+                    dcc.Checklist(
+                        id="rf-bootstrap",
+                        options=[{"label": "Bootstrap samples", "value": "bootstrap"}],
+                        value=["bootstrap"],
+                        className="chip-list",
+                        labelClassName="chip",
+                    ),
+                ],
+                tag="RF",
+            ),
+            _collapsible(
+                "Weighted ensemble",
+                [
+                    html.P(
+                        "Choose at least one member. Members use the model settings above, "
+                        "whether or not those models are selected for comparison.",
+                        className="field-hint",
+                    ),
+                    dcc.Checklist(
+                        id="ensemble-members",
+                        options=ensemble_options,
+                        value=["ls", "rbf", "kriging"],
+                        className="chip-list",
+                        labelClassName="chip",
+                    ),
+                ],
             ),
         ],
     )
@@ -699,6 +753,13 @@ def create_app() -> Dash:
         State("rbf-kernel", "value"),
         State("kriging-p", "value"),
         State("kriging-nugget", "value"),
+        State("rf-n-estimators", "value"),
+        State("rf-max-depth", "value"),
+        State("rf-min-split", "value"),
+        State("rf-min-leaf", "value"),
+        State("rf-max-features", "value"),
+        State("rf-bootstrap", "value"),
+        State("ensemble-members", "value"),
         State("w-test-rmse", "value"),
         State("w-test-mae", "value"),
         State("w-test-r2", "value"),
@@ -726,6 +787,13 @@ def create_app() -> Dash:
         rbf_kernel,
         kriging_p,
         kriging_nugget,
+        rf_n_estimators,
+        rf_max_depth,
+        rf_min_split,
+        rf_min_leaf,
+        rf_max_features,
+        rf_bootstrap,
+        ensemble_members,
         w_test_rmse,
         w_test_mae,
         w_test_r2,
@@ -767,6 +835,13 @@ def create_app() -> Dash:
             "kriging_p": _parse_float(kriging_p, 2.0),
             "kriging_nugget": _parse_float(kriging_nugget, 1e-10),
             "kriging_n_restarts": 0 if training_mode == "fast" else 5,
+            "rf_n_estimators": rf_n_estimators,
+            "rf_max_depth": rf_max_depth,
+            "rf_min_samples_split": rf_min_split,
+            "rf_min_samples_leaf": rf_min_leaf,
+            "rf_max_features": rf_max_features,
+            "rf_bootstrap": "bootstrap" in (rf_bootstrap or []),
+            "ensemble_members": ensemble_members,
             "cv_folds": 3 if training_mode == "fast" else 5,
             "random_state": _parse_int(random_state, 0),
         }

@@ -20,14 +20,14 @@
       <circle cx="7" cy="18" r="2"/><circle cx="17" cy="17" r="2"/><circle cx="26" cy="12" r="2"/>
     </svg>
     <h3>Choose a model</h3>
-    <p>Fit polynomial, radial basis function, Kriging or weighted ensemble models with one interface.</p>
+    <p>Fit polynomial, radial basis function, Kriging, random forest or weighted ensemble models with one interface.</p>
   </div>
   <div class="ddmo-feature">
     <svg class="ddmo-card-icon" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
       <path d="M5 26h22M7 23l7-7 5 3 7-11M20 8h6v6"/>
     </svg>
     <h3>Use gradients</h3>
-    <p>Compute analytic prediction gradients for gradient-based optimization.</p>
+    <p>Compute analytic prediction gradients for supported models in gradient-based optimization.</p>
   </div>
   <div class="ddmo-feature">
     <svg class="ddmo-card-icon" viewBox="0 0 32 32" aria-hidden="true" focusable="false">

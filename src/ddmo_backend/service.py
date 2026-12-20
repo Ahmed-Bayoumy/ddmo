@@ -9,7 +9,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from ddmo import LS, RBF, Kriging, WeightedEnsemble
+from ddmo import LS, RBF, Kriging, RandomForest, WeightedEnsemble
 from ddmo.base import BaseSurrogateModel
 from ddmo.metrics import mae, mape, mse, r2, rmse
 
@@ -36,7 +36,8 @@ def available_models() -> list[ModelOption]:
         ModelOption("ls", "LS (Polynomial Least Squares)"),
         ModelOption("rbf", "RBF (Radial Basis Function)"),
         ModelOption("kriging", "Kriging"),
-        ModelOption("ensemble", "Weighted Ensemble (LS + RBF + Kriging)"),
+        ModelOption("rf", "Random Forest"),
+        ModelOption("ensemble", "Weighted Ensemble"),
     ]
 
 
@@ -72,6 +73,17 @@ def split_train_test(
     return X[train_idx], X[test_idx], y[train_idx], y[test_idx]
 
 
+def _ensemble_members(params: dict) -> list[str]:
+    members = params.get("ensemble_members", ["ls", "rbf", "kriging"])
+    if not isinstance(members, (list, tuple)) or not members:
+        raise ValueError("Select at least one ensemble member.")
+    if any(member not in ("ls", "rbf", "kriging", "rf") for member in members):
+        raise ValueError("Ensemble members must be LS, RBF, Kriging, or Random Forest.")
+    if len(set(members)) != len(members):
+        raise ValueError("Ensemble members must not contain duplicates.")
+    return list(members)
+
+
 def build_model(model_key: str, params: dict) -> BaseSurrogateModel:
     if model_key == "ls":
         return LS(
@@ -91,20 +103,19 @@ def build_model(model_key: str, params: dict) -> BaseSurrogateModel:
             nugget=float(params.get("kriging_nugget", 1e-10)),
             n_restarts=int(params.get("kriging_n_restarts", 5)),
         )
+    if model_key == "rf":
+        max_features = params.get("rf_max_features", "sqrt")
+        return RandomForest(
+            n_estimators=params.get("rf_n_estimators", 50),
+            max_depth=params.get("rf_max_depth"),
+            min_samples_split=params.get("rf_min_samples_split", 2),
+            min_samples_leaf=params.get("rf_min_samples_leaf", 1),
+            max_features=None if max_features == "all" else max_features,
+            bootstrap=params.get("rf_bootstrap", True),
+            random_state=params.get("random_state", 0),
+        )
     if model_key == "ensemble":
-        experts = [
-            LS(degree=int(params.get("ls_degree", 2)), ridge=float(params.get("ls_ridge", 1e-6))),
-            RBF(
-                kernel=str(params.get("rbf_kernel", "gaussian")),
-                gamma=float(params.get("rbf_gamma", 1.0)),
-                regularization=float(params.get("rbf_reg", 1e-10)),
-            ),
-            Kriging(
-                p=float(params.get("kriging_p", 2.0)),
-                nugget=float(params.get("kriging_nugget", 1e-10)),
-                n_restarts=int(params.get("kriging_n_restarts", 5)),
-            ),
-        ]
+        experts = [build_model(member, params) for member in _ensemble_members(params)]
         return WeightedEnsemble(experts=experts, weights="cv", n_folds=int(params.get("cv_folds", 5)))
 
     raise ValueError(f"Unsupported model key: {model_key}")
@@ -265,10 +276,8 @@ def evaluate_models(
     if not model_keys:
         raise ValueError("Please select at least one model.")
 
-    shared_experts = {"rbf": 1, "kriging": 2}
-    if "ls" in model_keys and float(params.get("ls_lasso", 0.0)) == 0.0:
-        shared_experts["ls"] = 0
-    shared_experts = {key: i for key, i in shared_experts.items() if key in model_keys}
+    members = _ensemble_members(params) if "ensemble" in model_keys else []
+    shared_experts = {key: i for i, key in enumerate(members) if key in model_keys}
 
     ensemble: WeightedEnsemble | None = None
     ensemble_out = None

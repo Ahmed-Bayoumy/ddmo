@@ -77,10 +77,11 @@ class WeightedEnsemble(BaseSurrogateModel):
                 raise ValueError(
                     f"Got {weights.size} weights for {len(self.experts)} experts."
                 )
-            if np.any(weights < 0) or not np.all(np.isfinite(weights)):
-                raise ValueError("weights must be finite and non-negative.")
-        if weights.sum() <= 0:
+        if not np.all(np.isfinite(weights)) or np.any(weights < 0):
+            raise ValueError("weights must be finite and non-negative.")
+        if weights.max() <= 0:
             raise ValueError("weights must not all be zero.")
+        weights = weights / weights.max()
         self.weights_ = weights / weights.sum()
         return self
 

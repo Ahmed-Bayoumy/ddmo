@@ -28,6 +28,7 @@ cover seven engineering problems and 4080 fits.
 | Polynomial least squares | `LS` | Polynomial response surfaces with optional ridge or lasso regularization. |
 | Radial basis functions | `RBF` | Interpolation or smoothing with a choice of radial kernels. |
 | Kriging | `Kriging` | Interpolation with an uncertainty estimate. |
+| Random forest | `RandomForest` | Tree-based regression for nonlinear or discontinuous responses. |
 | Weighted ensemble | `WeightedEnsemble` | Combine models using fixed or cross-validated weights. |
 
 ## Installation
@@ -163,12 +164,30 @@ Correlation: `R(x, x') = exp(−Σₖ θₖ |xₖ − x'ₖ|^p)`.
 training points and grows away from them. Fitted values include `beta_` (the constant mean)
 and `sigma2_` (the process variance).
 
+### `RandomForest` — tree-based regression
+
+```python
+from ddmo import RandomForest
+
+model = RandomForest(n_estimators=50, max_depth=12, min_samples_leaf=2, random_state=0).fit(X, y)
+prediction = model.predict(X_new)
+```
+
+The forest averages regression trees trained on bootstrap samples. `max_features`
+controls the candidate features per split (`"sqrt"`, `"log2"`, `None`, a count or a
+fraction). `min_samples_split`, `min_samples_leaf`, `max_depth` and `bootstrap`
+control tree growth and sampling. Predictions are piecewise constant, do not
+extrapolate trends beyond the training range, and do not provide gradients.
+
 ### `WeightedEnsemble` — model averaging
 
 ```python
-from ddmo import LS, RBF, WeightedEnsemble
+from ddmo import LS, RandomForest, WeightedEnsemble
 
-ens = WeightedEnsemble(experts=[LS(degree=2), RBF(kernel="cubic")], weights="cv").fit(X, y)
+ens = WeightedEnsemble(
+    experts=[LS(degree=2, lasso=0.1), RandomForest(n_estimators=50, max_depth=12)],
+    weights="cv",
+).fit(X, y)
 ens.weights_   # normalized weights
 ens.cv_mse_    # cross-validation MSE of each expert (weights="cv" only)
 ```
@@ -268,8 +287,9 @@ In the dashboard, you can:
 
 - upload CSV data,
 - choose target and feature columns,
-- select a model (`LS`, `RBF`, `Kriging`, or `Weighted Ensemble`),
+- select models (`LS`, `RBF`, `Kriging`, `Random Forest`, or `Weighted Ensemble`),
 - tune model hyperparameters,
+- choose ensemble members, which share the settings of the corresponding standalone models,
 - train/evaluate with a train-test split,
 - inspect predicted-vs-actual and residual plots,
 - review model quality metrics (`R²`, `RMSE`, `MSE`) in a table,
@@ -336,7 +356,8 @@ aliases of `LS`, `RBF`, `Kriging` and `WeightedEnsemble`. The RBF kernel names
 ## Limitations
 
 - Single-output models only.
-- Gradients are available for the prediction, but not for the Kriging standard error.
+- Random forest predictions and ensembles containing a random forest do not provide gradients;
+  gradients are also unavailable for the Kriging standard error.
 - Kriging and RBF build dense `n × n` matrices, so they suit up to a few thousand samples.
 
 ## License

@@ -66,7 +66,13 @@ $$
 - `ls` maps to {py:mod}`ddmo.models.ls`,
 - `rbf` maps to {py:mod}`ddmo.models.rbf`,
 - `kriging` maps to {py:mod}`ddmo.models.kriging`,
-- `ensemble` constructs a `WeightedEnsemble` around LS, RBF, and Kriging experts.
+- `rf` maps to {py:mod}`ddmo.models.random_forest`,
+- `ensemble` constructs a `WeightedEnsemble` from `ensemble_members`, defaulting to LS,
+  RBF and Kriging. Members use the same parameter settings as standalone models.
+
+The forest accepts `rf_n_estimators`, `rf_max_depth`, `rf_min_samples_split`,
+`rf_min_samples_leaf`, `rf_max_features` and `rf_bootstrap`; `random_state` seeds it.
+An empty or invalid `ensemble_members` selection is rejected.
 
 The `kriging_n_restarts` and `cv_folds` parameters default to 5; the dashboard's Fast mode
 sets them to 0 and 3, respectively. `cv_folds` controls both ensemble weighting and predicted
@@ -97,8 +103,7 @@ When the ensemble and individual experts are selected together, evaluation reuse
 expert fits from the ensemble for the individual models, including their out-of-fold
 predictions. The ensemble's own predicted training $R^2$ still uses nested cross-validation:
 each outer-fold ensemble recomputes its weights using inner folds. This can be expensive for
-large datasets, particularly with Kriging. The standalone LS fit is not reused when its
-lasso setting differs from the ensemble's LS expert.
+large datasets, particularly with Kriging or many forest trees.
 
 ```{algorithm}
 :name: alg-cv-predicted-r2
